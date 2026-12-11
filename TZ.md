@@ -1,6 +1,6 @@
 # ТЗ — Telegram Mini App магазина доставки еды «Скатерть»
 
-Статус: черновик по референсу «Pelmeni Da Nang» (скриншоты в чате, 11.2026/12.2026). **Фаза 1 (прототип фронтенда) реализована и опубликована**: `index.html`+`css/`+`js/` (данные — `menu.json`/`js/data.js`); прод-URL прототипа — https://volosheeneugene-bit.github.io/food-delivery-miniapp/ (GitHub Pages, репозиторий `volosheeneugene-bit/food-delivery-miniapp`); тестовый бот `@nirvana_pil_bot` подключается Menu Button на этот URL (настраивает владелец в BotFather). Фаза 2 (Supabase/админка/уведомления) — следующая.
+Статус: черновик по референсу «Pelmeni Da Nang» (скриншоты в чате, 11.2026/12.2026). **Фаза 1 (прототип фронтенда) реализована и опубликована**: `index.html`+`css/`+`js/` (данные — `menu.json`/`js/data.js`); прод-URL прототипа — https://volosheeneugene-bit.github.io/food-delivery-miniapp/ (GitHub Pages, репозиторий `volosheeneugene-bit/food-delivery-miniapp`); тестовый бот `@nirvana_pil_bot` подключён Menu Button на этот URL (владелец настроил в BotFather, кнопка «Скатерть»). Фаза 2 (Supabase/админка/уведомления) — следующая.
 Проект: **«Скатерть»** — собственный магазин по образцу референса, **не** копия бренда, фото и меню «Pelmeni Da Nang».
 
 ## 0. Решения, принятые пользователем
