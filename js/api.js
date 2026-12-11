@@ -59,5 +59,20 @@
     });
   }
 
-  window.SkatertAPI = { enabled: enabled, loadCatalog: loadCatalog, createOrder: createOrder };
+  function getMyOrders() {
+    var wa = window.Telegram && Telegram.WebApp;
+    var initData = wa && wa.initData ? wa.initData : "";
+    return fetch(base + "/functions/v1/get-my-orders", {
+      method: "POST",
+      headers: headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ initData: initData })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+        return data.orders || [];
+      });
+    });
+  }
+
+  window.SkatertAPI = { enabled: enabled, loadCatalog: loadCatalog, createOrder: createOrder, getMyOrders: getMyOrders };
 })();

@@ -80,6 +80,25 @@
     renderDetail();
   });
 
+  function notifyClient(o, prevStatus, newStatus, prevPay, newPay) {
+    var cfg = window.SUPABASE_CONFIG || {};
+    if (!cfg.url || !cfg.anonKey) return;
+    sb.auth.getSession().then(function (res) {
+      var token = res.data && res.data.session ? res.data.session.access_token : null;
+      if (!token) return null;
+      return fetch(cfg.url.replace(/\/+$/, "") + "/functions/v1/notify-status", {
+        method: "POST",
+        headers: { apikey: cfg.anonKey, Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_id: o.id, status: newStatus, payment_status: newPay,
+          prev_status: prevStatus, prev_payment_status: prevPay
+        })
+      });
+    }).then(function (r) {
+      if (r && !r.ok) console.error("notify-status HTTP", r.status);
+    }).catch(function (e) { console.error("notify-status failed", e); });
+  }
+
   function renderDetail() {
     var o = currentOrders.filter(function (x) { return x.id === selectedOrderId; })[0];
     var box = $("#orderDetail");
@@ -113,7 +132,11 @@
       '<p class="err hidden" id="ordError"></p>';
     box.classList.remove("hidden");
     $("#ordSave").addEventListener("click", function () {
-      sb.from("orders").update({ status: $("#ordStatus").value, payment_status: $("#ordPayStatus").value })
+      var newStatus = $("#ordStatus").value;
+      var newPay = $("#ordPayStatus").value;
+      var prevStatus = o.status;
+      var prevPay = o.payment_status;
+      sb.from("orders").update({ status: newStatus, payment_status: newPay })
         .eq("id", o.id).then(function (res) {
           if (res.error) {
             var el = $("#ordError");
@@ -122,6 +145,7 @@
             return;
           }
           loadOrders();
+          notifyClient(o, prevStatus, newStatus, prevPay, newPay);
         });
     });
   }

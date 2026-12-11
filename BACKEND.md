@@ -14,7 +14,7 @@
 проверяется и пишется на сервер (цены/доставка пересчитываются сервером),
 оператор получает Telegram-уведомление, заказ виден в `admin.html`.
 
-**Текущий статус (проверено агентом через API + скриншот владельца):** проект создан, каталог из БД отдаётся для `anon` (8 категорий, 31 товар), функция `create-order` задеплоена, контрольный заказ из Telegram прошёл end-to-end (№1 на 370k ₫, подтверждение от бота клиенту пришло). Остался шаг 3 (админ-аккаунт и визуальная проверка заказа в `admin.html`), если ещё не сделан. По ходу подключения понадобились два идемпотентных фикса: `fix-products-visibility.sql`, `fix-service-role-grants.sql`, `fix-missing-tables.sql` (все уже применены владельцем).
+**Текущий статус (проверено агентом через API + скриншот владельца):** проект создан, каталог из БД отдаётся для `anon` (8 категорий, 31 товар), функции `create-order`, `get-my-orders` и `notify-status` задеплоены, контрольный заказ из Telegram прошёл end-to-end (№1 на 370k ₫, подтверждение от бота клиенту пришло), заказ виден в админке владельцем. Осталась только визуальная проверка: серверная история в профиле Telegram и клиентское сообщение после смены статуса в админке. По ходу подключения понадобились идемпотентные фиксы `fix-products-visibility.sql`, `fix-service-role-grants.sql`, `fix-missing-tables.sql` (все уже применены владельцем).
 
 ## Шаг 1. Создать проект Supabase
 
@@ -77,7 +77,7 @@ cd "/Users/evgenijvolosin/Documents/Проект по умолчанию/food-de
 ```sh
 supabase link --project-ref PROJECT_REF
 supabase secrets set BOT_TOKEN=НОВЫЙ_ТОКЕН_БОТА OPERATOR_CHAT_ID=ВАШ_CHAT_ID
-supabase functions deploy create-order --no-verify-jwt
+supabase functions deploy create-order get-my-orders notify-status --no-verify-jwt
 ```
 
 3. `--no-verify-jwt` нужен, потому что заказы приходят с подписью Telegram (`initData`),
@@ -88,7 +88,9 @@ supabase functions deploy create-order --no-verify-jwt
 1. Откройте «Скатерть» через тестового бота в Telegram, соберите заказ от 100k ₫, оформите.
 2. В `admin.html` под своим логином должен появиться заказ; статус меняется кнопкой «Сохранить статус».
 3. Оператору (вам) в Telegram должно прийти уведомление о заказе, клиенту — подтверждение.
-4. Если заказ не дошёл: сначала проверьте шаг 2 в Table Editor (`orders`), затем логи функции **Edge Functions → create-order → Logs**.
+4. В Telegram откройте **Профиль → История**: заказ должен подгрузиться с сервера (`get-my-orders`) и показать актуальный статус.
+5. После смены статуса в админке клиент должен получить Telegram-сообщение от бота (`notify-status`).
+6. Если заказ не дошёл: сначала проверьте шаг 2 в Table Editor (`orders`), затем логи нужной функции **Edge Functions → Logs** (`create-order`, `get-my-orders` или `notify-status`).
 
 ## Важные нюансы
 
