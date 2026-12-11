@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Скатерть — доставка еды</title>
+<meta name="description" content="Скатерть — русский ресторан в Дананге. Доставка еды за 60 минут.">
+<link rel="stylesheet" href="css/styles.css?v=1">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<div id="app">
+
+  <!-- МЕНЮ -->
+  <main class="view active" id="view-menu">
+    <div id="homeView">
+      <header class="tophead">
+        <div class="brand"><span class="logo">С</span>
+          <div><h1 data-i18n="menu">Меню</h1><p class="sub">Da Nang · <span data-i18n="delivery_up_to_1h">Доставка до 1 часа</span></p></div>
+        </div>
+        <button class="cart-pill hidden" id="headCartBtn" type="button">🛒 <span id="headCartCount">0</span></button>
+      </header>
+
+      <section class="card banner" id="addrBanner">
+        <h2 data-i18n="choose_address">Выберите адрес для доставки</h2>
+        <div class="row2">
+          <button class="btn dark" id="addrLater" type="button" data-i18n="later">Позже</button>
+          <button class="btn yellow" id="addrChoose" type="button" data-i18n="choose">Выбрать</button>
+        </div>
+      </section>
+
+      <label class="search"><span>🔍</span><input id="searchInput" type="search" data-i18n-ph="search_ph" placeholder="Найти с быстрой доставкой"></label>
+      <div class="tiles" id="catTiles"></div>
+    </div>
+
+    <div id="catView" class="hidden">
+      <div class="pills" id="catPills"></div>
+      <h2 class="cattitle" id="catTitle"></h2>
+      <p class="count" id="catCount"></p>
+      <div class="grid" id="productGrid"></div>
+    </div>
+  </main>
+
+  <!-- КОРЗИНА -->
+  <main class="view" id="view-cart">
+    <div id="cartFull" class="hidden">
+      <div class="viewhead"><h2 data-i18n="cart">Корзина</h2>
+        <button class="clear-btn" id="clearCart" type="button" data-i18n="clear">Очистить</button></div>
+      <div id="cartItems"></div>
+      <div class="totals">
+        <div class="trow"><span data-i18n="subtotal">Сумма товаров</span><b id="cartSubtotal"></b></div>
+        <div class="trow big"><span data-i18n="total">Итого</span><b id="cartTotal"></b></div>
+        <p class="hint" id="cartHint"></p>
+      </div>
+      <button class="btn yellow bigbtn" id="toCheckout" type="button" data-i18n="checkout">Оформить заказ</button>
+    </div>
+    <div id="cartEmpty" class="empty">
+      <div class="empty-icon">🛒</div>
+      <h2 data-i18n="cart_empty">Корзина пуста</h2>
+      <button class="btn yellow" id="emptyToMenu" type="button" data-i18n="to_menu">В меню</button>
+    </div>
+  </main>
+
+  <!-- ОФОРМЛЕНИЕ -->
+  <main class="view" id="view-checkout">
+    <div class="viewhead"><button class="backlink" id="checkoutBack" type="button">←</button><h2 data-i18n="checkout_title">Оформление заказа</h2></div>
+
+    <label class="field addrfield">
+      <span>📍</span><input id="coAddress" type="text" data-i18n-ph="address_ph" placeholder="Введите адрес...">
+      <button class="map-btn" id="coMapBtn" type="button" aria-label="Карта">🗺️</button>
+    </label>
+    <input class="field" id="coCourierNote" type="text" data-i18n-ph="courier_note_ph" placeholder="Особые указания для курьера">
+
+    <h3 class="flabel" data-i18n="phone">ТЕЛЕФОН</h3>
+    <div class="phone-row">
+      <button class="prefix" id="phonePrefix" type="button">+84</button>
+      <div class="digits" id="phoneDigits"></div>
+    </div>
+
+    <h3 class="flabel" data-i18n="delivery_time">ВРЕМЯ ДОСТАВКИ</h3>
+    <div class="segrow" id="timeSeg">
+      <button class="seg sel" data-mode="asap" type="button">⚡ <span data-i18n="asap">Как можно скорее</span><small data-i18n="up_to_1h">до 1 часа</small></button>
+      <button class="seg" data-mode="slot" type="button">🕐 <span data-i18n="slot">Ко времени</span></button>
+    </div>
+    <select class="field hidden" id="slotSelect"></select>
+    <p class="hint hidden" id="asapClosedHint" data-i18n="asap_closed"></p>
+
+    <h3 class="flabel" data-i18n="payment">СПОСОБ ОПЛАТЫ</h3>
+    <div class="segrow" id="paySeg">
+      <button class="seg" data-pay="qr" type="button">📱 <span data-i18n="pay_qr">QR-код (банк)</span></button>
+      <button class="seg sel" data-pay="cash" type="button">💵 <span data-i18n="pay_cash">Оплата курьеру</span></button>
+    </div>
+    <div class="change-box hidden" id="changeBox">
+      <p class="flabel-sm" data-i18n="change_q">Сдача</p>
+      <div class="chips" id="changeChips">
+        <button class="chip" data-change="none" type="button" data-i18n="change_none">Сдача не нужна</button>
+        <button class="chip" data-change="100000" type="button">100k ₫</button>
+        <button class="chip" data-change="200000" type="button">200k ₫</button>
+        <button class="chip" data-change="500000" type="button">500k ₫</button>
+        <button class="chip" data-change="1000000" type="button">1M ₫</button>
+      </div>
+      <input class="field" id="changeCustom" type="number" min="0" step="1000" data-i18n-ph="change_custom_ph" placeholder="Другая сумма, ₫">
+    </div>
+
+    <div class="totals">
+      <div class="trow"><span data-i18n="goods">Товары</span><b id="coSubtotal"></b></div>
+      <div class="trow"><span data-i18n="delivery">Доставка</span><b id="coDelivery"></b></div>
+      <div class="trow big"><span data-i18n="total">Итого</span><b id="coTotal"></b></div>
+    </div>
+    <button class="btn yellow bigbtn" id="placeOrder" type="button" disabled data-i18n="order">Заказать</button>
+  </main>
+
+  <!-- УСПЕХ -->
+  <main class="view" id="view-success">
+    <div class="empty">
+      <div class="empty-icon">✅</div>
+      <h2 data-i18n="order_accepted">Заказ принят!</h2>
+      <p class="sub" id="successText"></p>
+      <button class="btn yellow" id="successToProfile" type="button" data-i18n="my_orders">Мои заказы</button>
+      <button class="btn dark" id="successToMenu" type="button" data-i18n="to_menu">В меню</button>
+    </div>
+  </main>
+
+  <!-- ПРОФИЛЬ -->
+  <main class="view" id="view-profile">
+    <h2 class="page-title" data-i18n="profile">Профиль</h2>
+    <div class="segrow" id="profileTabs">
+      <button class="seg sel" data-tab="profile" type="button">👤 <span data-i18n="profile">Профиль</span></button>
+      <button class="seg" data-tab="history" type="button">📋 <span data-i18n="history">История заказов</span></button>
+    </div>
+
+    <div id="profilePane">
+      <section class="card">
+        <div class="kv"><span data-i18n="name">Имя</span><b id="pfName">—</b></div>
+        <div class="kv"><span data-i18n="phone">Телефон</span><b id="pfPhone">—</b></div>
+      </section>
+      <section class="card">
+        <p class="flabel-sm" data-i18n="language">Язык</p>
+        <div class="lang-row" id="pfLangRow">
+          <button class="langpill" data-lang="ru" type="button">Русский</button>
+          <button class="langpill" data-lang="en" type="button">English</button>
+          <button class="langpill" data-lang="vi" type="button">Tiếng Việt</button>
+        </div>
+      </section>
+      <form class="card hidden" id="editForm">
+        <label class="flabel-sm" data-i18n="name">Имя<input class="field" id="editName" type="text"></label>
+        <label class="flabel-sm" data-i18n="phone">Телефон<input class="field" id="editPhone" type="tel" placeholder="+84 ..."></label>
+        <button class="btn yellow" type="submit" data-i18n="save">Сохранить</button>
+      </form>
+      <button class="btn dark bigbtn" id="editToggle" type="button">✏️ <span data-i18n="edit">Редактировать</span></button>
+      <a class="btn support bigbtn" href="https://t.me/antbotant" target="_blank" rel="noopener">💬 <span data-i18n="support">Написать в поддержку</span></a>
+    </div>
+
+    <div id="historyPane" class="hidden"><div id="ordersList"></div></div>
+  </main>
+
+  <!-- КАРТА -->
+  <main class="view mapview" id="view-map">
+    <div class="map-head">
+      <button class="backlink blue" id="mapBack" type="button">←</button>
+      <button class="myplace" id="myPlace" type="button">📍<small data-i18n="my_place">моё место</small></button>
+    </div>
+    <input class="field mapsearch" id="mapSearch" type="text" data-i18n-ph="map_search_ph" placeholder="Адрес, здание или ссылка Google Maps...">
+    <div class="map-frame">
+      <iframe id="mapFrame" title="Map" loading="lazy"
+        src="https://www.openstreetmap.org/export/embed.html?bbox=108.05%2C15.97%2C108.35%2C16.13&layer=mapnik&marker=16.05%2C108.22"></iframe>
+    </div>
+    <div class="map-foot">
+      <input class="field" id="mapAddress" type="text" data-i18n-ph="map_pick_ph" placeholder="Выберите точку на карте или введите адрес">
+      <button class="btn yellow bigbtn" id="mapConfirm" type="button" disabled data-i18n="confirm_address">Подтвердить адрес</button>
+    </div>
+  </main>
+
+  <!-- НИЖНЯЯ НАВИГАЦИЯ -->
+  <nav class="tabbar">
+    <button class="tab sel" data-tab="menu" type="button"><span class="tab-ico">🍽️</span><span data-i18n="menu">Меню</span></button>
+    <button class="tab" data-tab="cart" type="button"><span class="tab-ico">🛒</span><span data-i18n="cart">Корзина</span></button>
+    <button class="tab" data-tab="profile" type="button"><span class="tab-ico">👤</span><span data-i18n="profile">Профиль</span></button>
+  </nav>
+
+  <!-- ПЛАВАЮЩАЯ КОРЗИНА -->
+  <button class="float-cart hidden" id="floatCart" type="button">
+    <span class="fc-count">🛒 <span id="floatCount">0</span></span><span class="fc-text" id="floatText"></span><span>→</span>
+  </button>
+</div>
+
+<!-- КАРТОЧКА ТОВАРА -->
+<div class="sheet-back hidden" id="productBack">
+  <section class="sheet" id="productSheet" role="dialog" aria-modal="true">
+    <div class="sheet-head"><h3 id="psName"></h3><button class="x" id="psClose" type="button">×</button></div>
+    <div class="ps-media"><span class="ps-emoji" id="psEmoji">🥟</span><img id="psImg" alt=""><span class="badge promo hidden" id="psPromo"></span></div>
+    <p class="ps-desc" id="psDesc"></p>
+    <div class="ps-bar">
+      <div><b id="psPrice"></b><small class="low hidden" id="psLeft"></small></div>
+      <div id="psAction"></div>
+    </div>
+  </section>
+</div>
+
+<!-- ВЫБОР ЯЗЫКА -->
+<div class="sheet-back center-back hidden" id="langBack">
+  <section class="sheet lang-sheet" role="dialog" aria-modal="true">
+    <div class="lang-globe">🌍</div>
+    <h3>Choose your language</h3>
+    <p class="sub">Выберите язык / Choose language / Chọn ngôn ngữ</p>
+    <button class="lang-item" data-lang="ru" type="button">🇷🇺 Русский</button>
+    <button class="lang-item" data-lang="en" type="button">🇬🇧 English</button>
+    <button class="lang-item" data-lang="vi" type="button">🇻🇳 Tiếng Việt</button>
+  </section>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<script src="js/data.js?v=1"></script>
+<script src="js/i18n.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>
