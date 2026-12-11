@@ -227,6 +227,15 @@ create policy "order_items_write_admin"
 
 grant select, insert, update, delete on public.order_items to authenticated;
 
+-- ---------- Права серверной функции (service_role) ----------
+-- Таблицы, созданные через SQL Editor, могут не получить дефолтные
+-- привилегии проекта: без этих грантов Edge Function падает с
+-- 403 / 42501 permission denied (проверено на живом логе create-order).
+
+grant select on public.products, public.categories to service_role;
+grant select, insert, update on public.users, public.orders, public.order_items to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
 -- ---------- Первый администратор ----------
 -- После создания пользователя в Supabase Auth (Authentication → Users)
 -- выполните отдельно, подставив свой email:
