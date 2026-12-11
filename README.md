@@ -21,6 +21,12 @@
 Скриншоты референса лежат в переписке; исходные изображения при желании можно
 положить в папку `reference/` рядом с этим файлом.
 
+## Опубликовано (GitHub Pages)
+
+- URL приложения: https://volosheeneugene-bit.github.io/food-delivery-miniapp/
+- Репозиторий: https://github.com/volosheeneugene-bit/food-delivery-miniapp (ветка `main`)
+- Подключение к тестовому боту `@nirvana_pil_bot`: в `@BotFather` → бот → **Bot Settings → Menu Button → Configure menu button** → вставить URL выше, текст кнопки — например «🍽️ Скатерть».
+
 ## Локальный запуск прототипа (фаза 1)
 
 ```sh
