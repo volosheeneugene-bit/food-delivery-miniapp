@@ -312,6 +312,7 @@ $('#coCourierNote').addEventListener('input',validateCheckout);
 $('#checkoutBack').addEventListener('click',function(){showView('cart')});
 $('#coMapBtn').addEventListener('click',function(){openMap('checkout')});
 $('#placeOrder').addEventListener('click',function(){
+  var btn=this;
   var sub=cartSubtotal(),fee=deliveryFee(sub),total=sub+fee;
   var slotVal=timeMode==='slot'?$('#slotSelect').value:null;
   var slotLabel='';
@@ -326,11 +327,34 @@ $('#placeOrder').addEventListener('click',function(){
     payMode:payMode,changeFrom:payMode==='cash'?changeAmount(total):null,
     lang:curLang(),status:'new'
   };
-  orders.push(order);save('skatert_orders',orders);
-  profile.phone=order.phone;save('skatert_profile',profile);
-  cart={};save('skatert_cart',cart);
-  $('#successText').textContent=t('order_text',{n:order.num,total:fmt(total)});
-  refreshAfterCart();showView('success');
+  function finish(serverOrder){
+    if(serverOrder){order.num=serverOrder.order_no||order.num;order.total=serverOrder.total_vnd||order.total;order.serverId=serverOrder.order_id||null}
+    orders.push(order);save('skatert_orders',orders);
+    profile.phone=order.phone;save('skatert_profile',profile);
+    cart={};save('skatert_cart',cart);
+    $('#successText').textContent=t('order_text',{n:order.num,total:fmt(order.total)});
+    refreshAfterCart();showView('success');
+  }
+  var api=window.SkatertAPI;
+  var wa=window.Telegram&&Telegram.WebApp;
+  if(api&&api.enabled&&wa&&wa.initData){
+    var oldText=btn.textContent;
+    btn.disabled=true;btn.textContent=t('sending');
+    api.createOrder({
+      items:cartEntries().map(function(e){return{id:e.id,qty:e.qty}}),
+      address:order.address,lat:mapCoords?mapCoords.lat:null,lng:mapCoords?mapCoords.lng:null,
+      courier_note:order.courierNote,phone:order.phone,name:order.name,
+      time_mode:timeMode,delivery_at:slotVal,
+      pay_mode:payMode==='qr'?'qr_bank':'cash_courier',
+      change_from_vnd:payMode==='cash'?changeAmount(total):null,
+      lang:curLang()
+    }).then(finish).catch(function(err){
+      console.error('createOrder failed',err);
+      btn.disabled=false;btn.textContent=oldText;toast(t('order_failed'));
+    });
+    return;
+  }
+  finish(null);
 });
 $('#successToProfile').addEventListener('click',function(){showView('profile');switchProfileTab('history')});
 $('#successToMenu').addEventListener('click',function(){showHome();showView('menu')});
@@ -403,4 +427,17 @@ initTelegram();
 if(!profile.name){/* имя подставит Telegram при запуске в TG */}
 applyI18n();renderAll();renderAddrBanner();renderCartBar();
 if(!LANG)$('#langBack').classList.remove('hidden');
+/* Каталог из Supabase, если бэкенд подключён (js/config.js); иначе остаётся демо-меню из data.js */
+if(window.SkatertAPI&&SkatertAPI.enabled){
+  SkatertAPI.loadCatalog().then(function(fresh){
+    if(fresh&&fresh.products&&fresh.products.length){
+      MENU=fresh;
+      byId={};MENU.products.forEach(function(p){byId[p.id]=p});
+      catById={};MENU.categories.forEach(function(c){catById[c.id]=c});
+      Object.keys(cart).forEach(function(k){if(!byId[k])delete cart[k]});
+      save('skatert_cart',cart);
+      renderAll();
+    }
+  }).catch(function(e){console.error('catalog load failed, demo data kept',e)});
+}
 })();

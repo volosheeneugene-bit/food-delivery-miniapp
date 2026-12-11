@@ -14,7 +14,7 @@ all:"Все",promo:"Акция",temporarily:"Временно нет",add:"До�
 left_n:"осталось {n} шт",of_n:"из {n}",min_hint:"Минимальный заказ — 100k ₫. Не хватает {x}.",
 free_hint:"До бесплатной доставки не хватает {x}. При заказе от 500k ₫ доставка бесплатная.",free_delivery:"Доставка бесплатная!",
 empty_history:"У вас пока нет заказов.",nothing_found:"Ничего не нашлось.",status_new:"Новый",
-order_text:"Заказ №{n} на {total} принят. Мы свяжемся для подтверждения.",today:"Сегодня",tomorrow:"Завтра",
+order_text:"Заказ №{n} на {total} принят. Мы свяжемся для подтверждения.",order_failed:"Не удалось отправить заказ. Проверьте связь и попробуйте ещё раз.",sending:"Отправляем…",today:"Сегодня",tomorrow:"Завтра",
 change_from:"Сдача с {x}",change_none_short:"Сдача не нужна",items_one:"{n} товар",items_few:"{n} товара",items_many:"{n} товаров",
 confirm_clear:"Очистить корзину?",geo_failed:"Не удалось определить место. Введите адрес вручную.",geo_ok:"Адрес: точка {lat}, {lng} — уточните в поле выше.",
 slot_at:"К {x}",cash_short:"Наличные курьеру",qr_short:"QR-код (банк)"
@@ -34,7 +34,7 @@ all:"All",promo:"Sale",temporarily:"Temporarily unavailable",add:"Add",add_to_ca
 left_n:"{n} left",of_n:"of {n}",min_hint:"Minimum order is 100k ₫. {x} to go.",
 free_hint:"{x} away from free delivery. Delivery is free on orders over 500k ₫.",free_delivery:"Free delivery!",
 empty_history:"You have no orders yet.",nothing_found:"Nothing found.",status_new:"New",
-order_text:"Order #{n} for {total} accepted. We will contact you to confirm.",today:"Today",tomorrow:"Tomorrow",
+order_text:"Order #{n} for {total} accepted. We will contact you to confirm.",order_failed:"Could not send the order. Check your connection and try again.",sending:"Sending…",today:"Today",tomorrow:"Tomorrow",
 change_from:"Change from {x}",change_none_short:"No change needed",items_one:"{n} item",items_few:"{n} items",items_many:"{n} items",
 confirm_clear:"Clear the cart?",geo_failed:"Could not determine location. Enter the address manually.",geo_ok:"Point {lat}, {lng} — please specify it in the field above.",
 slot_at:"At {x}",cash_short:"Cash to courier",qr_short:"QR code (bank)"
@@ -54,7 +54,7 @@ all:"Tất cả",promo:"Khuyến mãi",temporarily:"Tạm hết hàng",add:"Thê
 left_n:"còn {n} suất",of_n:"tối đa {n}",min_hint:"Đơn tối thiểu 100k ₫. Còn thiếu {x}.",
 free_hint:"Còn {x} nữa được giao miễn phí. Đơn từ 500k ₫ được giao miễn phí.",free_delivery:"Giao hàng miễn phí!",
 empty_history:"Bạn chưa có đơn hàng nào.",nothing_found:"Không tìm thấy gì.",status_new:"Mới",
-order_text:"Đơn #{n} trị giá {total} đã được tiếp nhận. Chúng tôi sẽ liên hệ để xác nhận.",today:"Hôm nay",tomorrow:"Ngày mai",
+order_text:"Đơn #{n} trị giá {total} đã được tiếp nhận. Chúng tôi sẽ liên hệ để xác nhận.",order_failed:"Không gửi được đơn. Hãy kiểm tra kết nối và thử lại.",sending:"Đang gửi…",today:"Hôm nay",tomorrow:"Ngày mai",
 change_from:"Thối từ {x}",change_none_short:"Không cần tiền thừa",items_one:"{n} món",items_few:"{n} món",items_many:"{n} món",
 confirm_clear:"Xóa giỏ hàng?",geo_failed:"Không xác định được vị trí. Hãy nhập địa chỉ thủ công.",geo_ok:"Điểm {lat}, {lng} — hãy ghi rõ ở ô phía trên.",
 slot_at:"Lúc {x}",cash_short:"Tiền mặt cho shipper",qr_short:"Mã QR (ngân hàng)"
