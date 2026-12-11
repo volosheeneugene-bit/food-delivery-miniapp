@@ -350,7 +350,8 @@ $('#placeOrder').addEventListener('click',function(){
       lang:curLang()
     }).then(finish).catch(function(err){
       console.error('createOrder failed',err);
-      btn.disabled=false;btn.textContent=oldText;toast(t('order_failed'));
+      btn.disabled=false;btn.textContent=oldText;
+      toast(t('order_failed')+(err&&err.message?' ('+err.message+')':''));
     });
     return;
   }
