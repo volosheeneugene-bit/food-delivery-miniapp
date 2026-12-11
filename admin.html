@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Скатерть — админка</title>
-<link rel="stylesheet" href="css/admin.css?v=1">
+<link rel="stylesheet" href="css/admin.css?v=2">
 </head>
 <body>
 <div class="wrap">
@@ -35,8 +35,75 @@
 
     <section class="card">
       <div class="card-head"><h2>Каталог</h2><button class="btn small" id="refreshProducts" type="button">Обновить</button></div>
-      <p class="muted">Базовая правка рабочей модели: цена и стоп-лист. Полное редактирование текстов/фото — следующий шаг блока F.</p>
+      <p class="muted">Редактируйте блюда и категории без SQL. Скрытый товар не показывается клиентам, но остаётся в базе; удаление полностью убирает позицию из каталога.</p>
+      <p class="notice hidden" id="catalogNotice"></p>
+      <p class="err hidden" id="catalogError"></p>
+
+      <div class="catalog-tools">
+        <input class="field" id="productSearch" type="search" placeholder="Поиск по названию или ID товара" aria-label="Поиск товара">
+        <button class="btn" id="newProductBtn" type="button">+ Новый товар</button>
+      </div>
+
+      <form class="editor hidden" id="productForm">
+        <h3 id="productFormTitle">Новый товар</h3>
+        <div class="field-grid">
+          <label>ID товара<input class="field" id="pfId" type="text" placeholder="borscht" autocomplete="off"></label>
+          <label>Категория<select class="field" id="pfCategory"></select></label>
+          <label>Название RU<input class="field" id="pfNameRu" type="text"></label>
+          <label>Название EN<input class="field" id="pfNameEn" type="text"></label>
+          <label>Название VI<input class="field" id="pfNameVi" type="text"></label>
+          <label>Порция<input class="field" id="pfPortion" type="text" placeholder="400 мл"></label>
+          <label>Описание RU<textarea class="field" id="pfDescRu" rows="3"></textarea></label>
+          <label>Описание EN<textarea class="field" id="pfDescEn" rows="3"></textarea></label>
+          <label>Описание VI<textarea class="field" id="pfDescVi" rows="3"></textarea></label>
+          <label>Фото (URL)<input class="field" id="pfImage" type="url" placeholder="https://..."></label>
+          <label>Цена, ₫<input class="field" id="pfPrice" type="number" min="0" step="1000"></label>
+          <label>Старая цена, ₫ (пусто — нет)<input class="field" id="pfOldPrice" type="number" min="0" step="1000"></label>
+          <label>Остаток (пусто — без лимита)<input class="field" id="pfStock" type="number" min="0" step="1"></label>
+          <label>Порядок сортировки<input class="field" id="pfSort" type="number" step="1"></label>
+        </div>
+        <img class="preview hidden" id="pfPreview" alt="Предпросмотр фото товара">
+        <div class="checks">
+          <label><input type="checkbox" id="pfPromo"> Акция</label>
+          <label><input type="checkbox" id="pfAvailable" checked> Доступен к заказу</label>
+          <label><input type="checkbox" id="pfActive" checked> Показывать клиентам</label>
+        </div>
+        <p class="muted">ID придумывается один раз латиницей, цифрами и подчёркиваниями, например <code>pelmeni_beef</code>. Для показываемого товара обязательны названия и описания на RU/EN/VI.</p>
+        <p class="err hidden" id="pfError"></p>
+        <div class="form-actions">
+          <button class="btn primary" id="pfSave" type="submit">Сохранить товар</button>
+          <button class="btn ghost" id="pfCancel" type="button">Отмена</button>
+        </div>
+      </form>
+
       <div id="productsList"></div>
+
+      <details class="categories-box">
+        <summary>Категории меню</summary>
+        <div class="catalog-tools">
+          <span class="muted">Порядок категорий задаётся полем «Порядок».</span>
+          <button class="btn small" id="newCategoryBtn" type="button">+ Новая категория</button>
+        </div>
+        <form class="editor hidden" id="categoryForm">
+          <h3 id="categoryFormTitle">Новая категория</h3>
+          <div class="field-grid">
+            <label>ID категории<input class="field" id="cfId" type="text" placeholder="soups" autocomplete="off"></label>
+            <label>Иконка<input class="field" id="cfIcon" type="text" placeholder="🍲"></label>
+            <label>Название RU<input class="field" id="cfNameRu" type="text"></label>
+            <label>Название EN<input class="field" id="cfNameEn" type="text"></label>
+            <label>Название VI<input class="field" id="cfNameVi" type="text"></label>
+            <label>Порядок сортировки<input class="field" id="cfSort" type="number" step="1"></label>
+            <label>Фото / обложка (URL)<input class="field" id="cfImage" type="url" placeholder="https://..."></label>
+          </div>
+          <div class="checks"><label><input type="checkbox" id="cfActive" checked> Показывать клиентам</label></div>
+          <p class="err hidden" id="cfError"></p>
+          <div class="form-actions">
+            <button class="btn primary" id="cfSave" type="submit">Сохранить категорию</button>
+            <button class="btn ghost" id="cfCancel" type="button">Отмена</button>
+          </div>
+        </form>
+        <div id="categoryList"></div>
+      </details>
     </section>
   </main>
 </div>
@@ -44,6 +111,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/config.js?v=2"></script>
 <script src="js/supabase-client.js?v=1"></script>
-<script src="js/admin.js?v=2"></script>
+<script src="js/admin.js?v=3"></script>
 </body>
 </html>

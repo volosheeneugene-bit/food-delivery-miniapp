@@ -152,31 +152,385 @@
 
   $("#refreshOrders").addEventListener("click", loadOrders);
 
-  function loadProducts() {
-    sb.from("products").select("id,name_ru,price_vnd,is_available,stock").order("sort", { ascending: true })
-      .then(function (res) {
-        if (res.error) { console.error(res.error); return; }
-        $("#productsList").innerHTML = (res.data || []).map(function (p) {
-          return '<div class="prod-row' + (p.is_available ? "" : " off") + '" data-product="' + esc(p.id) + '">' +
-            "<span>" + esc(p.name_ru) + (typeof p.stock === "number" ? ' <span class="muted">(осталось ' + p.stock + ")</span>" : "") + "</span>" +
-            '<input type="number" min="0" step="1000" value="' + esc(p.price_vnd) + '" data-price>' +
-            '<label><input type="checkbox" data-avail' + (p.is_available ? " checked" : "") + "> доступен</label>" +
-            '<button class="btn small" type="button" data-save>OK</button></div>';
-        }).join("");
-      });
+  var currentProducts = [];
+  var currentCategories = [];
+  var editingProductId = null;
+  var editingCategoryId = null;
+
+  function catalogMessage(text, isError) {
+    var notice = $("#catalogNotice");
+    var error = $("#catalogError");
+    if (isError) {
+      error.textContent = text;
+      error.classList.remove("hidden");
+      notice.classList.add("hidden");
+    } else {
+      notice.textContent = text;
+      notice.classList.remove("hidden");
+      error.classList.add("hidden");
+    }
   }
 
+  function formError(sel, text) {
+    var el = $(sel);
+    el.textContent = text;
+    el.classList.toggle("hidden", !text);
+  }
+
+  function validId(v) { return /^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(v || ""); }
+
+  function parseOptionalInt(v) {
+    v = String(v == null ? "" : v).trim();
+    if (v === "") return null;
+    if (!/^-?\d+$/.test(v)) return NaN;
+    var n = parseInt(v, 10);
+    return Number.isSafeInteger(n) ? n : NaN;
+  }
+
+  function validImageUrl(v) {
+    if (!v) return true;
+    try {
+      var u = new URL(v, window.location.href);
+      return u.protocol === "http:" || u.protocol === "https:";
+    } catch (e) { return false; }
+  }
+
+  function loadProducts() {
+    catalogMessage("", false);
+    hide("#catalogNotice");
+    Promise.all([
+      sb.from("categories").select("*").order("sort", { ascending: true }),
+      sb.from("products").select("*").order("sort", { ascending: true })
+    ]).then(function (results) {
+      var catRes = results[0];
+      var prodRes = results[1];
+      if (catRes.error) throw catRes.error;
+      if (prodRes.error) throw prodRes.error;
+      currentCategories = catRes.data || [];
+      currentProducts = prodRes.data || [];
+      renderCategories();
+      renderProducts();
+      if (editingProductId) {
+        var p = currentProducts.filter(function (x) { return x.id === editingProductId; })[0];
+        if (p) fillProductForm(p);
+      }
+      if (editingCategoryId) {
+        var c = currentCategories.filter(function (x) { return x.id === editingCategoryId; })[0];
+        if (c) fillCategoryForm(c);
+      }
+    }).catch(function (err) {
+      console.error(err);
+      catalogMessage("Не удалось загрузить каталог: " + (err.message || err), true);
+    });
+  }
+
+  function categoryName(id) {
+    var c = currentCategories.filter(function (x) { return x.id === id; })[0];
+    return c ? (c.name_ru || c.id) : id;
+  }
+
+  function productRow(p) {
+    var hidden = p.active !== true;
+    var stockText = typeof p.stock === "number" ? "осталось " + p.stock : "без лимита";
+    var state = hidden ? '<span class="badge gray">скрыт</span>' : (p.is_available ? "" : '<span class="badge gray">стоп-лист</span>');
+    var thumb = p.image
+      ? '<img class="thumb" src="' + esc(p.image) + '" alt="" loading="lazy">'
+      : '<span class="thumb empty">🍽️</span>';
+    return '<div class="prod-row' + ((hidden || !p.is_available) ? " off" : "") + '" data-product="' + esc(p.id) + '">' +
+      thumb +
+      '<div class="prod-info"><b>' + esc(p.name_ru || p.id) + "</b>" + state +
+      (p.is_promo ? '<span class="badge">акция</span>' : "") +
+      '<div class="prod-meta">' + esc(p.id) + " · " + esc(fmt(p.price_vnd)) +
+      (p.old_price_vnd ? " · старая " + esc(fmt(p.old_price_vnd)) : "") +
+      " · " + esc(p.portion || "без порции") + " · " + stockText + "</div></div>" +
+      '<div class="prod-actions">' +
+      '<button class="btn small" type="button" data-edit-product>Изменить</button>' +
+      '<button class="btn small ghost" type="button" data-toggle-product>' + (hidden ? "Показать" : "Скрыть") + "</button>" +
+      '<button class="btn small danger" type="button" data-delete-product>Удалить</button>' +
+      "</div></div>";
+  }
+
+  function renderProducts() {
+    var q = String($("#productSearch").value || "").trim().toLowerCase();
+    var list = currentProducts.filter(function (p) {
+      if (!q) return true;
+      var hay = [p.id, p.name_ru, p.name_en, p.name_vi, p.description_ru, categoryName(p.category_id)]
+        .join(" ").toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+    if (!list.length) {
+      $("#productsList").innerHTML = '<p class="muted">Товары не найдены.</p>';
+      return;
+    }
+    var html = "";
+    var seen = {};
+    currentCategories.forEach(function (c) {
+      var rows = list.filter(function (p) { return p.category_id === c.id; });
+      if (!rows.length) return;
+      seen[c.id] = true;
+      html += '<h3 class="cat-head">' + esc(c.icon || "🍽️") + " " + esc(c.name_ru || c.id) + '</h3>' + rows.map(productRow).join("");
+    });
+    var orphan = list.filter(function (p) { return !seen[p.category_id]; });
+    if (orphan.length) html += '<h3 class="cat-head">Без категории</h3>' + orphan.map(productRow).join("");
+    $("#productsList").innerHTML = html;
+  }
+
+  function renderCategories() {
+    $("#categoryList").innerHTML = currentCategories.length ? currentCategories.map(function (c) {
+      return '<div class="cat-row" data-category="' + esc(c.id) + '"><span><b>' + esc(c.icon || "🍽️") + " " +
+        esc(c.name_ru || c.id) + '</b> <span class="muted">' + esc(c.id) + " · порядок " + esc(c.sort) +
+        (c.active ? "" : " · скрыта") + '</span></span><span class="prod-actions">' +
+        '<button class="btn small" type="button" data-edit-category>Изменить</button>' +
+        '<button class="btn small danger" type="button" data-delete-category>Удалить</button></span></div>';
+    }).join("") : '<p class="muted">Категорий пока нет.</p>';
+  }
+
+  function fillCategoryOptions(selectedId) {
+    $("#pfCategory").innerHTML = currentCategories.map(function (c) {
+      return '<option value="' + esc(c.id) + '"' + (c.id === selectedId ? " selected" : "") + ">" +
+        esc((c.icon || "") + " " + (c.name_ru || c.id) + " (" + c.id + ")") + "</option>";
+    }).join("");
+  }
+
+  function updateImagePreview() {
+    var src = $("#pfImage").value.trim();
+    var img = $("#pfPreview");
+    img.src = src;
+    img.classList.toggle("hidden", !src);
+  }
+
+  function nextProductSort(categoryId) {
+    var max = 0;
+    currentProducts.forEach(function (p) {
+      if (p.category_id === categoryId && typeof p.sort === "number" && p.sort > max) max = p.sort;
+    });
+    return max + 1;
+  }
+
+  function fillProductForm(p) {
+    editingProductId = p ? p.id : null;
+    $("#productFormTitle").textContent = p ? "Изменить товар: " + p.id : "Новый товар";
+    hide("#pfError");
+    fillCategoryOptions(p ? p.category_id : (currentCategories[0] || {}).id);
+    $("#pfId").value = p ? p.id : "";
+    $("#pfId").disabled = !!p;
+    $("#pfNameRu").value = p ? (p.name_ru || "") : "";
+    $("#pfNameEn").value = p ? (p.name_en || "") : "";
+    $("#pfNameVi").value = p ? (p.name_vi || "") : "";
+    $("#pfDescRu").value = p ? (p.description_ru || "") : "";
+    $("#pfDescEn").value = p ? (p.description_en || "") : "";
+    $("#pfDescVi").value = p ? (p.description_vi || "") : "";
+    $("#pfImage").value = p ? (p.image || "") : "";
+    $("#pfPrice").value = p ? p.price_vnd : "";
+    $("#pfOldPrice").value = p && p.old_price_vnd != null ? p.old_price_vnd : "";
+    $("#pfStock").value = p && typeof p.stock === "number" ? p.stock : "";
+    $("#pfSort").value = p ? p.sort : nextProductSort($("#pfCategory").value);
+    $("#pfPortion").value = p ? (p.portion || "") : "";
+    $("#pfPromo").checked = p ? !!p.is_promo : false;
+    $("#pfAvailable").checked = p ? !!p.is_available : true;
+    $("#pfActive").checked = p ? p.active !== false : true;
+    updateImagePreview();
+    show("#productForm");
+    $("#productForm").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function closeProductForm() {
+    editingProductId = null;
+    hide("#productForm");
+    $("#productForm").reset();
+    $("#pfId").disabled = false;
+  }
+
+  function fillCategoryForm(c) {
+    editingCategoryId = c ? c.id : null;
+    $("#categoryFormTitle").textContent = c ? "Изменить категорию: " + c.id : "Новая категория";
+    hide("#cfError");
+    $("#cfId").value = c ? c.id : "";
+    $("#cfId").disabled = !!c;
+    $("#cfIcon").value = c ? (c.icon || "") : "🍽️";
+    $("#cfNameRu").value = c ? (c.name_ru || "") : "";
+    $("#cfNameEn").value = c ? (c.name_en || "") : "";
+    $("#cfNameVi").value = c ? (c.name_vi || "") : "";
+    $("#cfSort").value = c ? c.sort : currentCategories.length + 1;
+    $("#cfImage").value = c ? (c.image || "") : "";
+    $("#cfActive").checked = c ? c.active !== false : true;
+    show("#categoryForm");
+    $("#categoryForm").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function closeCategoryForm() {
+    editingCategoryId = null;
+    hide("#categoryForm");
+    $("#categoryForm").reset();
+    $("#cfId").disabled = false;
+  }
+
+  $("#newProductBtn").addEventListener("click", function () { fillProductForm(null); });
+  $("#pfCancel").addEventListener("click", closeProductForm);
+  $("#pfImage").addEventListener("input", updateImagePreview);
+  $("#pfCategory").addEventListener("change", function () {
+    if (!editingProductId) $("#pfSort").value = nextProductSort($("#pfCategory").value);
+  });
+  $("#productSearch").addEventListener("input", renderProducts);
+
+  $("#productForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    formError("#pfError", "");
+    var id = $("#pfId").value.trim();
+    var payload = {
+      category_id: $("#pfCategory").value,
+      name_ru: $("#pfNameRu").value.trim(),
+      name_en: $("#pfNameEn").value.trim(),
+      name_vi: $("#pfNameVi").value.trim(),
+      description_ru: $("#pfDescRu").value.trim(),
+      description_en: $("#pfDescEn").value.trim(),
+      description_vi: $("#pfDescVi").value.trim(),
+      portion: $("#pfPortion").value.trim(),
+      image: $("#pfImage").value.trim() || null,
+      is_promo: $("#pfPromo").checked,
+      is_available: $("#pfAvailable").checked,
+      active: $("#pfActive").checked
+    };
+    var price = parseOptionalInt($("#pfPrice").value);
+    var oldPrice = parseOptionalInt($("#pfOldPrice").value);
+    var stock = parseOptionalInt($("#pfStock").value);
+    var sort = parseOptionalInt($("#pfSort").value);
+
+    if (!editingProductId && !validId(id)) return formError("#pfError", "ID товара: только строчные латинские буквы, цифры и подчёркивания, например pelmeni_beef.");
+    if (!editingProductId && currentProducts.some(function (p) { return p.id === id; })) return formError("#pfError", "Товар с таким ID уже есть. Выберите другой ID или откройте существующий товар.");
+    if (!payload.category_id) return formError("#pfError", "Сначала создайте категорию меню.");
+    if (!payload.name_ru) return formError("#pfError", "Укажите название на русском.");
+    if (payload.active && (!payload.name_en || !payload.name_vi || !payload.description_ru || !payload.description_en || !payload.description_vi)) {
+      return formError("#pfError", "Для показываемого товара обязательны названия и описания на RU, EN и VI. Либо снимите флажок «Показывать клиентам» и сохраните как черновик.");
+    }
+    if (isNaN(price) || price === null || price < 0) return formError("#pfError", "Укажите цену целым числом не меньше 0.");
+    if (isNaN(oldPrice) || (oldPrice !== null && oldPrice <= price)) return formError("#pfError", "Старая цена должна быть пустой или больше текущей цены.");
+    if (isNaN(stock) || (stock !== null && stock < 0)) return formError("#pfError", "Остаток: пусто (без лимита) или целое число не меньше 0.");
+    if (isNaN(sort) || sort === null) return formError("#pfError", "Укажите порядок сортировки целым числом.");
+    if (!validImageUrl(payload.image)) return formError("#pfError", "Ссылка на фото должна начинаться с http:// или https://.");
+
+    payload.price_vnd = price;
+    payload.old_price_vnd = oldPrice;
+    payload.stock = stock;
+    payload.sort = sort;
+
+    var btn = $("#pfSave");
+    btn.disabled = true;
+    var done = function (res) {
+      btn.disabled = false;
+      if (res.error) {
+        formError("#pfError", "Не удалось сохранить товар: " + res.error.message);
+        return;
+      }
+      closeProductForm();
+      catalogMessage("Товар сохранён. Клиентское меню обновится при следующем открытии приложения.", false);
+      loadProducts();
+    };
+    if (editingProductId) {
+      sb.from("products").update(payload).eq("id", editingProductId).then(done, function (err) {
+        btn.disabled = false;
+        formError("#pfError", "Не удалось сохранить товар: " + (err.message || err));
+      });
+    } else {
+      payload.id = id;
+      sb.from("products").insert(payload).then(done, function (err) {
+        btn.disabled = false;
+        formError("#pfError", "Не удалось создать товар: " + (err.message || err));
+      });
+    }
+  });
+
   $("#productsList").addEventListener("click", function (e) {
-    var btn = e.target.closest("[data-save]");
+    var editBtn = e.target.closest("[data-edit-product]");
+    var toggleBtn = e.target.closest("[data-toggle-product]");
+    var deleteBtn = e.target.closest("[data-delete-product]");
+    var btn = editBtn || toggleBtn || deleteBtn;
     if (!btn) return;
     var row = btn.closest("[data-product]");
     var id = row.getAttribute("data-product");
-    var price = parseInt(row.querySelector("[data-price]").value, 10);
-    var avail = row.querySelector("[data-avail]").checked;
-    if (isNaN(price) || price < 0) return;
-    sb.from("products").update({ price_vnd: price, is_available: avail }).eq("id", id)
-      .then(function (res) { if (!res.error) loadProducts(); else console.error(res.error); });
+    var p = currentProducts.filter(function (x) { return x.id === id; })[0];
+    if (!p) return;
+    if (editBtn) { fillProductForm(p); return; }
+    if (toggleBtn) {
+      sb.from("products").update({ active: p.active !== true }).eq("id", id).then(function (res) {
+        if (res.error) catalogMessage("Не удалось изменить видимость товара: " + res.error.message, true);
+        else { catalogMessage(p.active === true ? "Товар скрыт от клиентов." : "Товар снова показывается клиентам.", false); loadProducts(); }
+      });
+      return;
+    }
+    if (deleteBtn) {
+      if (!window.confirm("Удалить товар «" + (p.name_ru || p.id) + "» из каталога?\n\nСтарые заказы сохранятся: в них останутся название, цена и количество. Действие нельзя отменить из админки.")) return;
+      sb.from("products").delete().eq("id", id).then(function (res) {
+        if (res.error) catalogMessage("Не удалось удалить товар: " + res.error.message, true);
+        else { catalogMessage("Товар удалён из каталога.", false); if (editingProductId === id) closeProductForm(); loadProducts(); }
+      });
+    }
   });
+
+  $("#newCategoryBtn").addEventListener("click", function () { fillCategoryForm(null); });
+  $("#cfCancel").addEventListener("click", closeCategoryForm);
+
+  $("#categoryForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    formError("#cfError", "");
+    var id = $("#cfId").value.trim();
+    var payload = {
+      icon: $("#cfIcon").value.trim() || "🍽️",
+      name_ru: $("#cfNameRu").value.trim(),
+      name_en: $("#cfNameEn").value.trim(),
+      name_vi: $("#cfNameVi").value.trim(),
+      image: $("#cfImage").value.trim() || null,
+      active: $("#cfActive").checked
+    };
+    var sort = parseOptionalInt($("#cfSort").value);
+    if (!editingCategoryId && !validId(id)) return formError("#cfError", "ID категории: только строчные латинские буквы, цифры и подчёркивания, например soups.");
+    if (!editingCategoryId && currentCategories.some(function (c) { return c.id === id; })) return formError("#cfError", "Категория с таким ID уже есть.");
+    if (!payload.name_ru) return formError("#cfError", "Укажите название категории на русском.");
+    if (payload.active && (!payload.name_en || !payload.name_vi)) return formError("#cfError", "Для показываемой категории нужны названия на RU, EN и VI.");
+    if (isNaN(sort) || sort === null) return formError("#cfError", "Укажите порядок сортировки целым числом.");
+    if (!validImageUrl(payload.image)) return formError("#cfError", "Ссылка на фото должна начинаться с http:// или https://.");
+    payload.sort = sort;
+
+    var btn = $("#cfSave");
+    btn.disabled = true;
+    var done = function (res) {
+      btn.disabled = false;
+      if (res.error) { formError("#cfError", "Не удалось сохранить категорию: " + res.error.message); return; }
+      closeCategoryForm();
+      catalogMessage("Категория сохранена.", false);
+      loadProducts();
+    };
+    if (editingCategoryId) {
+      sb.from("categories").update(payload).eq("id", editingCategoryId).then(done, function (err) {
+        btn.disabled = false;
+        formError("#cfError", "Не удалось сохранить категорию: " + (err.message || err));
+      });
+    } else {
+      payload.id = id;
+      sb.from("categories").insert(payload).then(done, function (err) {
+        btn.disabled = false;
+        formError("#cfError", "Не удалось создать категорию: " + (err.message || err));
+      });
+    }
+  });
+
+  $("#categoryList").addEventListener("click", function (e) {
+    var editBtn = e.target.closest("[data-edit-category]");
+    var deleteBtn = e.target.closest("[data-delete-category]");
+    var btn = editBtn || deleteBtn;
+    if (!btn) return;
+    var row = btn.closest("[data-category]");
+    var id = row.getAttribute("data-category");
+    var c = currentCategories.filter(function (x) { return x.id === id; })[0];
+    if (!c) return;
+    if (editBtn) { fillCategoryForm(c); return; }
+    if (!window.confirm("Удалить категорию «" + (c.name_ru || c.id) + "»?\n\nЕсли в ней есть товары, база запретит удаление — сначала переместите или удалите товары.")) return;
+    sb.from("categories").delete().eq("id", id).then(function (res) {
+      if (res.error) catalogMessage("Не удалось удалить категорию: " + res.error.message, true);
+      else { catalogMessage("Категория удалена.", false); if (editingCategoryId === id) closeCategoryForm(); loadProducts(); }
+    });
+  });
+
   $("#refreshProducts").addEventListener("click", loadProducts);
 
   sb.auth.getSession().then(function (res) { renderSession(res.data && res.data.session ? res.data.session.user : null); });
