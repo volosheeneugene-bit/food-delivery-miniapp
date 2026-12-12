@@ -137,6 +137,28 @@ select.field{margin-top:10px}
 .order-card{background:var(--card);border-radius:20px;padding:16px;margin-bottom:12px}
 .order-card .orow{display:flex;justify-content:space-between;font-size:14px;color:var(--hint);margin-top:6px}
 .order-card .status{color:#111;background:#ffde59;border-radius:999px;padding:3px 10px;font-weight:800;font-size:12px}
+.success-wrap{padding-top:6vh}
+.success-head{text-align:center}
+.success-head .sub{max-width:340px;margin:8px auto 0;line-height:1.45}
+.success-actions{display:flex;gap:12px;margin-top:18px}
+.success-actions .btn{flex:1}
+.qr-panel{background:var(--olive);border:2px solid #ffde59;border-radius:24px;padding:18px;margin-top:22px;text-align:left}
+.qr-panel h3{display:flex;align-items:center;gap:8px;font-size:20px}
+.qr-test-badge{display:inline-flex;margin-top:8px;background:#c81e1e;color:#fff;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800}
+.qr-image-wrap{background:#fff;border-radius:18px;padding:16px;margin:14px 0;text-align:center}
+.qr-image{width:min(270px,100%);height:auto;display:block;margin:0 auto}
+.qr-placeholder{border:2px dashed #999;border-radius:14px;color:#555;background:#fff;padding:28px 16px;margin:14px 0;text-align:center;font-weight:700;line-height:1.4}
+.qr-rows{margin-top:6px}
+.qr-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:7px 0;border-top:1px solid var(--line)}
+.qr-row:first-child{border-top:none}
+.qr-row span{color:var(--hint);font-size:14px}
+.qr-row b{color:var(--text);text-align:right;word-break:break-word}
+.qr-row .copy-btn{margin-left:2px}
+.copy-btn{background:#ffde59;color:#111;border-radius:999px;padding:7px 13px;font-size:13px;font-weight:800;flex:none}
+.qr-note{color:var(--hint);font-size:14px;line-height:1.45;margin-top:12px}
+.qr-paid-note{margin-top:12px;font-weight:700;color:var(--green)}
+.history-payment{margin-top:12px;border-top:1px solid var(--line);padding-top:4px}
+.history-payment .qr-panel{margin-top:12px}
 /* карта */
 .map-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 .myplace{background:#fff7d6;color:#9a7b00;border-radius:16px;padding:8px 14px;font-size:22px;display:flex;flex-direction:column;align-items:center;line-height:1.1}

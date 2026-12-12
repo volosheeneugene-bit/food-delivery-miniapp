@@ -67,7 +67,9 @@
           return '<button type="button" class="order-row" data-order="' + o.id + '">' +
             "<span><b>№" + esc(o.order_no) + "</b> · " + esc(new Date(o.created_at).toLocaleString("ru-RU")) +
             "<br><span class=\"muted\">" + esc(o.customer_name || "") + " · " + esc(o.phone) + "</span></span>" +
-            "<span><b>" + esc(fmt(o.total_vnd)) + "</b><br><span class=\"status\">" + esc(statusLabel(o.status)) + "</span></span></button>";
+            "<span><b>" + esc(fmt(o.total_vnd)) + "</b><br><span class=\"status\">" + esc(statusLabel(o.status)) + "</span>" +
+            (o.pay_mode === "qr_bank" && o.payment_status === "pending" && o.status !== "cancelled" ? '<br><span class="muted">QR · ожидает оплаты</span>' : "") +
+            "</span></button>";
         }).join("");
         if (selectedOrderId) renderDetail();
       });
@@ -111,6 +113,13 @@
       ? '<div class="row"><span>Карта</span><a href="https://www.google.com/maps?q=' + esc(o.lat) + "," + esc(o.lng) + '" target="_blank" rel="noopener">открыть маршрут</a></div>' : "";
     var change = o.pay_mode === "cash_courier"
       ? '<div class="row"><span>Сдача</span><b>' + (o.change_from_vnd ? "с " + esc(fmt(o.change_from_vnd)) : "не нужна") + "</b></div>" : "";
+    var qrPending = o.pay_mode === "qr_bank" && o.payment_status === "pending" && o.status !== "cancelled";
+    var qrCancelledPaid = o.pay_mode === "qr_bank" && o.status === "cancelled" && o.payment_status === "paid";
+    var paymentNote = qrPending
+      ? '<div class="row"><span>QR-оплата</span><b>ожидает подтверждения · ' + esc(fmt(o.total_vnd)) + " · назначение SKATERT-" + esc(o.order_no) + "</b></div>"
+      : qrCancelledPaid
+        ? '<div class="row"><span>QR отменён</span><b>если уже оплачен — вернуть вручную вне приложения</b></div>'
+        : "";
     box.innerHTML =
       "<h2>Заказ №" + esc(o.order_no) + "</h2>" + items +
       '<div class="row"><span>Товары / доставка / итого</span><b>' + esc(fmt(o.subtotal_vnd)) + " + " + esc(fmt(o.delivery_vnd)) + " = " + esc(fmt(o.total_vnd)) + "</b></div>" +
@@ -118,8 +127,9 @@
       '<div class="row"><span>Телефон</span><a href="tel:' + esc(o.phone) + '">' + esc(o.phone) + "</a></div>" +
       '<div class="row"><span>Имя</span><b>' + esc(o.customer_name || "—") + "</b></div>" +
       '<div class="row"><span>Время</span><b>' + (o.time_mode === "slot" ? "ко времени: " + esc(o.delivery_at || "") : "как можно скорее") + "</b></div>" +
-      '<div class="row"><span>Оплата</span><b>' + (o.pay_mode === "qr_bank" ? "QR-код (банк)" : "наличные курьеру") + "</b></div>" + change +
+      '<div class="row"><span>Оплата</span><b>' + (o.pay_mode === "qr_bank" ? "QR-код (банк)" : "наличные курьеру") + "</b></div>" + change + paymentNote +
       (o.courier_note ? '<div class="row"><span>Комментарий</span><b>' + esc(o.courier_note) + "</b></div>" : "") +
+      (qrPending ? '<button class="btn qr-confirm" id="confirmQrBtn" type="button">Подтвердить оплату по QR</button>' : "") +
       '<label>Статус<select id="ordStatus">' +
       ["new", "confirmed", "delivering", "delivered", "cancelled"].map(function (s) {
         return '<option value="' + s + '"' + (o.status === s ? " selected" : "") + ">" + statusLabel(s) + "</option>";
@@ -131,6 +141,23 @@
       '<button class="btn primary" id="ordSave" type="button">Сохранить статус</button>' +
       '<p class="err hidden" id="ordError"></p>';
     box.classList.remove("hidden");
+    var confirmQrBtn = $("#confirmQrBtn");
+    if (confirmQrBtn) {
+      confirmQrBtn.addEventListener("click", function () {
+        confirmQrBtn.disabled = true;
+        sb.from("orders").update({ payment_status: "paid" }).eq("id", o.id).then(function (res) {
+          if (res.error) {
+            var el = $("#ordError");
+            el.textContent = "Ошибка подтверждения оплаты: " + res.error.message;
+            el.classList.remove("hidden");
+            confirmQrBtn.disabled = false;
+            return;
+          }
+          loadOrders();
+          notifyClient(o, o.status, o.status, o.payment_status, "paid");
+        });
+      });
+    }
     $("#ordSave").addEventListener("click", function () {
       var newStatus = $("#ordStatus").value;
       var newPay = $("#ordPayStatus").value;

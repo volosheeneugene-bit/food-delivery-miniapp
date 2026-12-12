@@ -30,6 +30,8 @@ const STATUS_TEXT: Record<string, Record<string, string>> = {
     delivered: "✅ Заказ №{n} доставлен. Приятного аппетита!",
     cancelled: "❌ Заказ №{n} отменён. Если это ошибка — напишите в поддержку: @antbotant",
     paid: "💳 Оплата по заказу №{n} подтверждена. Спасибо!",
+    paid_qr: "💳 Оплата по QR для заказа №{n} подтверждена оператором. Спасибо!",
+    cancelled_paid_refund: "Если оплата по QR уже выполнена, оператор вернёт деньги вручную вне приложения — напишите в поддержку: @antbotant",
   },
   en: {
     confirmed: "✅ Order #{n} confirmed! The restaurant is already cooking your order.",
@@ -37,6 +39,8 @@ const STATUS_TEXT: Record<string, Record<string, string>> = {
     delivered: "✅ Order #{n} delivered. Enjoy your meal!",
     cancelled: "❌ Order #{n} cancelled. If this is a mistake, contact support: @antbotant",
     paid: "💳 Payment for order #{n} confirmed. Thank you!",
+    paid_qr: "💳 QR payment for order #{n} has been confirmed by the operator. Thank you!",
+    cancelled_paid_refund: "If the QR payment was already made, the operator will refund manually outside the app — contact support: @antbotant",
   },
   vi: {
     confirmed: "✅ Đơn #{n} đã được xác nhận! Nhà hàng đang chuẩn bị món của bạn.",
@@ -44,6 +48,8 @@ const STATUS_TEXT: Record<string, Record<string, string>> = {
     delivered: "✅ Đơn #{n} đã giao xong. Chúc bạn ngon miệng!",
     cancelled: "❌ Đơn #{n} đã bị hủy. Nếu đây là nhầm lẫn, hãy liên hệ hỗ trợ: @antbotant",
     paid: "💳 Thanh toán cho đơn #{n} đã được xác nhận. Cảm ơn bạn!",
+    paid_qr: "💳 Thanh toán QR cho đơn #{n} đã được nhân viên xác nhận. Cảm ơn bạn!",
+    cancelled_paid_refund: "Nếu đã thanh toán QR, nhân viên sẽ hoàn tiền thủ công bên ngoài ứng dụng — hãy liên hệ hỗ trợ: @antbotant",
   },
 };
 
@@ -107,7 +113,7 @@ Deno.serve(async (req: Request) => {
 
     // 3) Заказ и его получатель.
     const orders = (await sb(
-      `orders?select=id,order_no,telegram_id,lang,status,payment_status&id=eq.${orderId}`,
+      `orders?select=id,order_no,telegram_id,lang,status,payment_status,pay_mode&id=eq.${orderId}`,
       SERVICE_KEY,
       SERVICE_KEY,
     )) as Array<Record<string, unknown>>;
@@ -127,8 +133,12 @@ Deno.serve(async (req: Request) => {
     if (tpl[newStatus] && newStatus !== prevStatus) {
       lines.push(tpl[newStatus].replace("{n}", String(order.order_no)));
     }
+    if (newStatus === "cancelled" && prevPay === "paid" && order.pay_mode === "qr_bank" && tpl.cancelled_paid_refund) {
+      lines.push(tpl.cancelled_paid_refund);
+    }
     if (newPay === "paid" && prevPay !== "paid" && tpl.paid) {
-      lines.push(tpl.paid.replace("{n}", String(order.order_no)));
+      const paidText = order.pay_mode === "qr_bank" && tpl.paid_qr ? tpl.paid_qr : tpl.paid;
+      lines.push(paidText.replace("{n}", String(order.order_no)));
     }
     if (!lines.length) return json({ sent: false, reason: "no_changes" });
 

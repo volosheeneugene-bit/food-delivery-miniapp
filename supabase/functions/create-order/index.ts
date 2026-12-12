@@ -248,8 +248,9 @@ Deno.serve(async (req: Request) => {
     const when = timeMode === "slot" && deliveryAt
       ? `Ко времени: ${deliveryAt}`
       : "Как можно скорее (до 1 часа)";
+    const paymentRef = `SKATERT-${order.order_no}`;
     const payText = payMode === "qr_bank"
-      ? "Оплата: QR-код (банк)"
+      ? `Оплата: QR-код (банк), ожидает подтверждения · сумма ${fmtK(total)} · назначение ${paymentRef}`
       : `Оплата: наличные курьеру${changeFrom ? `, сдача с ${fmtK(changeFrom)}` : ", сдача не нужна"}`;
     const orderText =
       `🛎 Новый заказ №${order.order_no} — «Скатерть»\n` +
@@ -261,7 +262,14 @@ Deno.serve(async (req: Request) => {
       (courierNote ? `\n💬 ${courierNote}` : "");
 
     if (OPERATOR_CHAT_ID) await sendTelegram(OPERATOR_CHAT_ID, orderText);
-    await sendTelegram(telegramId, `✅ Заказ №${order.order_no} на ${fmtK(total)} принят! Мы свяжемся для подтверждения.`);
+    const clientText = payMode === "qr_bank"
+      ? {
+          ru: `✅ Заказ №${order.order_no} на ${fmtK(total)} принят и ожидает оплаты по QR. Назначение платежа: ${paymentRef}. Оплатите точную сумму на экране заказа; оператор подтвердит оплату вручную.`,
+          en: `✅ Order #${order.order_no} for ${fmtK(total)} was accepted and is awaiting QR payment. Payment reference: ${paymentRef}. Pay the exact amount on the order screen; the operator will confirm manually.`,
+          vi: `✅ Đơn #${order.order_no} trị giá ${fmtK(total)} đã tiếp nhận và đang chờ thanh toán QR. Nội dung thanh toán: ${paymentRef}. Vui lòng trả đúng số tiền trên màn hình đơn; nhân viên sẽ xác nhận thủ công.`,
+        }[lang]
+      : `✅ Заказ №${order.order_no} на ${fmtK(total)} принят! Мы свяжемся для подтверждения.`;
+    await sendTelegram(telegramId, clientText);
 
     return json({
       order_id: order.id,
@@ -269,6 +277,9 @@ Deno.serve(async (req: Request) => {
       subtotal_vnd: subtotal,
       delivery_vnd: delivery,
       total_vnd: total,
+      pay_mode: payMode,
+      payment_status: order.payment_status || "pending",
+      payment_ref: paymentRef,
     }, 201);
   } catch (e) {
     console.error("create-order failed", e);

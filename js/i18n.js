@@ -17,7 +17,15 @@ empty_history:"У вас пока нет заказов.",nothing_found:"Нич�
 order_text:"Заказ №{n} на {total} принят. Мы свяжемся для подтверждения.",order_failed:"Не удалось отправить заказ. Проверьте связь и попробуйте ещё раз.",sending:"Отправляем…",today:"Сегодня",tomorrow:"Завтра",
 change_from:"Сдача с {x}",change_none_short:"Сдача не нужна",items_one:"{n} товар",items_few:"{n} товара",items_many:"{n} товаров",
 confirm_clear:"Очистить корзину?",geo_failed:"Не удалось определить место. Введите адрес вручную.",geo_ok:"Адрес: точка {lat}, {lng} — уточните в поле выше.",map_hint:"Нажмите на карту или потяните метку — адрес определится сам.",map_searching:"Ищем адрес…",map_coords_pending:"Определяем адрес по точке…",map_not_found:"Адрес не нашёлся. Нажмите на карту или уточните запрос.",
-slot_at:"К {x}",cash_short:"Наличные курьеру",qr_short:"QR-код (банк)"
+slot_at:"К {x}",cash_short:"Наличные курьеру",qr_short:"QR-код (банк)",
+qr_after_order_hint:"После заказа покажем QR, точную сумму и назначение платежа. Оплату подтвердит оператор вручную.",
+qr_pay_title:"Оплата по QR",qr_test_notice:"Тестовые реквизиты: настоящую оплату сейчас не отправляйте. Перед запуском владелец заменит их на банковские.",
+qr_pay_amount:"Сумма к оплате",qr_pay_comment:"Назначение платежа",qr_pay_bank:"Банк",qr_pay_account:"Счёт",qr_pay_holder:"Получатель",
+qr_static_missing:"Статичный QR будет добавлен в настройках оплаты.",qr_details_missing:"Реквизиты ещё не настроены: оператор пришлёт их после подтверждения заказа.",
+qr_instruction:"Оплатите точную сумму и укажите назначение платежа. Оператор вручную подтвердит оплату после проверки поступления.",
+qr_paid:"Оплата по QR подтверждена оператором.",qr_cancelled_paid:"Заказ отменён. Если QR уже оплачен, оператор вернёт деньги вручную вне приложения.",
+copy:"Копировать",copied:"Скопировано",payment_pending:"Оплата ожидается",payment_paid:"Оплачено",payment_cancelled:"Оплата отменена",
+order_text_qr:"Заказ №{n} на {total} принят и ожидает оплаты по QR. Назначение платежа: {ref}."
 },
 en:{
 menu:"Menu",cart:"Cart",profile:"Profile",history:"Order history",name:"Name",phone:"PHONE",language:"Language",
@@ -37,7 +45,15 @@ empty_history:"You have no orders yet.",nothing_found:"Nothing found.",status_ne
 order_text:"Order #{n} for {total} accepted. We will contact you to confirm.",order_failed:"Could not send the order. Check your connection and try again.",sending:"Sending…",today:"Today",tomorrow:"Tomorrow",
 change_from:"Change from {x}",change_none_short:"No change needed",items_one:"{n} item",items_few:"{n} items",items_many:"{n} items",
 confirm_clear:"Clear the cart?",geo_failed:"Could not determine location. Enter the address manually.",geo_ok:"Point {lat}, {lng} — please specify it in the field above.",map_hint:"Tap the map or drag the pin — the address will be filled in automatically.",map_searching:"Searching for the address…",map_coords_pending:"Looking up the address for this point…",map_not_found:"Address not found. Tap the map or refine your search.",
-slot_at:"At {x}",cash_short:"Cash to courier",qr_short:"QR code (bank)"
+slot_at:"At {x}",cash_short:"Cash to courier",qr_short:"QR code (bank)",
+qr_after_order_hint:"After ordering, we will show the QR code, exact amount and payment reference. The operator will confirm the payment manually.",
+qr_pay_title:"Payment by QR",qr_test_notice:"Test details: do not send a real payment yet. The owner will replace them with real bank details before launch.",
+qr_pay_amount:"Amount to pay",qr_pay_comment:"Payment reference",qr_pay_bank:"Bank",qr_pay_account:"Account",qr_pay_holder:"Recipient",
+qr_static_missing:"A static QR code will be added in the payment settings.",qr_details_missing:"Payment details are not configured yet: the operator will send them after confirming the order.",
+qr_instruction:"Pay the exact amount and use the payment reference. The operator will manually confirm the payment after checking receipt.",
+qr_paid:"The operator has confirmed the QR payment.",qr_cancelled_paid:"The order was cancelled. If the QR was already paid, the operator will refund manually outside the app.",
+copy:"Copy",copied:"Copied",payment_pending:"Payment pending",payment_paid:"Paid",payment_cancelled:"Payment cancelled",
+order_text_qr:"Order #{n} for {total} was accepted and is awaiting QR payment. Payment reference: {ref}."
 },
 vi:{
 menu:"Thực đơn",cart:"Cart",profile:"Giỏ hàng",profile_label:"Hồ sơ",history:"Lịch sử đơn hàng",name:"Tên",phone:"ĐIỆN THOẠI",language:"Ngôn ngữ",
@@ -57,7 +73,15 @@ empty_history:"Bạn chưa có đơn hàng nào.",nothing_found:"Không tìm th�
 order_text:"Đơn #{n} trị giá {total} đã được tiếp nhận. Chúng tôi sẽ liên hệ để xác nhận.",order_failed:"Không gửi được đơn. Hãy kiểm tra kết nối và thử lại.",sending:"Đang gửi…",today:"Hôm nay",tomorrow:"Ngày mai",
 change_from:"Thối từ {x}",change_none_short:"Không cần tiền thừa",items_one:"{n} món",items_few:"{n} món",items_many:"{n} món",
 confirm_clear:"Xóa giỏ hàng?",geo_failed:"Không xác định được vị trí. Hãy nhập địa chỉ thủ công.",geo_ok:"Điểm {lat}, {lng} — hãy ghi rõ ở ô phía trên.",map_hint:"Chạm vào bản đồ hoặc kéo ghim — địa chỉ sẽ tự động được điền.",map_searching:"Đang tìm địa chỉ…",map_coords_pending:"Đang tra địa chỉ của điểm này…",map_not_found:"Không tìm thấy địa chỉ. Hãy chạm vào bản đồ hoặc nhập lại.",
-slot_at:"Lúc {x}",cash_short:"Tiền mặt cho shipper",qr_short:"Mã QR (ngân hàng)"
+slot_at:"Lúc {x}",cash_short:"Tiền mặt cho shipper",qr_short:"Mã QR (ngân hàng)",
+qr_after_order_hint:"Sau khi đặt hàng, chúng tôi sẽ hiển thị QR, số tiền chính xác và nội dung thanh toán. Nhân viên sẽ xác nhận thủ công.",
+qr_pay_title:"Thanh toán bằng QR",qr_test_notice:"Thông tin kiểm thử: chưa gửi thanh toán thật. Chủ cửa hàng sẽ thay bằng thông tin ngân hàng thật trước khi mở bán.",
+qr_pay_amount:"Số tiền cần trả",qr_pay_comment:"Nội dung thanh toán",qr_pay_bank:"Ngân hàng",qr_pay_account:"Số tài khoản",qr_pay_holder:"Người thụ hưởng",
+qr_static_missing:"Mã QR tĩnh sẽ được thêm trong phần cài đặt thanh toán.",qr_details_missing:"Chưa cấu hình thông tin nhận tiền: nhân viên sẽ gửi sau khi xác nhận đơn.",
+qr_instruction:"Thanh toán đúng số tiền và ghi đúng nội dung. Nhân viên sẽ xác nhận thủ công sau khi kiểm tra tiền đã vào.",
+qr_paid:"Nhân viên đã xác nhận thanh toán QR.",qr_cancelled_paid:"Đơn đã hủy. Nếu đã thanh toán QR, nhân viên sẽ hoàn tiền thủ công bên ngoài ứng dụng.",
+copy:"Sao chép",copied:"Đã sao chép",payment_pending:"Chờ thanh toán",payment_paid:"Đã thanh toán",payment_cancelled:"Thanh toán đã hủy",
+order_text_qr:"Đơn #{n} trị giá {total} đã tiếp nhận và đang chờ thanh toán QR. Nội dung: {ref}."
 }};
 window.I18N.vi.cart = "Giỏ hàng";
 window.I18N.vi.profile = "Hồ sơ";

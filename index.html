@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Скатерть — доставка еды</title>
 <meta name="description" content="Скатерть — русский ресторан в Дананге. Доставка еды за 60 минут.">
-<link rel="stylesheet" href="css/styles.css?v=3">
+<link rel="stylesheet" href="css/styles.css?v=4">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
@@ -91,6 +91,7 @@
       <button class="seg" data-pay="qr" type="button">📱 <span data-i18n="pay_qr">QR-код (банк)</span></button>
       <button class="seg sel" data-pay="cash" type="button">💵 <span data-i18n="pay_cash">Оплата курьеру</span></button>
     </div>
+    <p class="hint hidden" id="qrHint" data-i18n="qr_after_order_hint">После заказа покажем QR, точную сумму и назначение платежа. Оплату подтвердит оператор вручную.</p>
     <div class="change-box hidden" id="changeBox">
       <p class="flabel-sm" data-i18n="change_q">Сдача</p>
       <div class="chips" id="changeChips">
@@ -113,12 +114,17 @@
 
   <!-- УСПЕХ -->
   <main class="view" id="view-success">
-    <div class="empty">
-      <div class="empty-icon">✅</div>
-      <h2 data-i18n="order_accepted">Заказ принят!</h2>
-      <p class="sub" id="successText"></p>
-      <button class="btn yellow" id="successToProfile" type="button" data-i18n="my_orders">Мои заказы</button>
-      <button class="btn dark" id="successToMenu" type="button" data-i18n="to_menu">В меню</button>
+    <div class="success-wrap">
+      <div class="success-head">
+        <div class="empty-icon">✅</div>
+        <h2 data-i18n="order_accepted">Заказ принят!</h2>
+        <p class="sub" id="successText"></p>
+      </div>
+      <div id="successPayment"></div>
+      <div class="success-actions">
+        <button class="btn yellow" id="successToProfile" type="button" data-i18n="my_orders">Мои заказы</button>
+        <button class="btn dark" id="successToMenu" type="button" data-i18n="to_menu">В меню</button>
+      </div>
     </div>
   </main>
 
@@ -212,11 +218,11 @@
 
 <div class="toast hidden" id="toast"></div>
 
-<script src="js/config.js?v=2"></script>
+<script src="js/config.js?v=3"></script>
 <script src="js/data.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="js/i18n.js?v=4"></script>
+<script src="js/i18n.js?v=5"></script>
 <script src="js/api.js?v=2"></script>
-<script src="js/app.js?v=5"></script>
+<script src="js/app.js?v=6"></script>
 </body>
 </html>

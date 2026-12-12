@@ -13,7 +13,7 @@ var cart=load('skatert_cart',{});
 Object.keys(cart).forEach(function(k){if(!byId[k]||!(cart[k]>0))delete cart[k]});
 var profile=load('skatert_profile',{name:'',phone:''});
 var orders=load('skatert_orders',[]);
-var serverOrders=null;
+var serverOrders=null, lastSuccessOrder=null;
 var addressText=localStorage.getItem('skatert_address')||'';
 var mapCoords=null, returnTo='checkout';
 var currentCategory='all', searchQuery='', currentView='menu', currentProduct=null;
@@ -24,6 +24,7 @@ function t(k,vars){var s=(window.I18N[curLang()]&&I18N[curLang()][k])||I18N.ru[k
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function loc(o){if(!o)return'';return o[curLang()]||o.ru||o.en||o.vi||''}
 function fmt(v){v=Math.round(v);return v>=1000?(Math.round(v/1000)+'k ₫'):v+' ₫'}
+function fmtFull(v){return String(Math.round(Number(v)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,' ')}
 function itemsText(n){var k=n===1?'items_one':(curLang()==='ru'&&n>1&&n<5?'items_few':'items_many');if(curLang()==='ru'&&n>=5)k='items_many';return t(k,{n:n})}
 function cartEntries(){return Object.keys(cart).map(function(id){return{id:id,qty:cart[id],p:byId[id]}}).filter(function(e){return e.p})}
 function cartCount(){return cartEntries().reduce(function(a,e){return a+e.qty},0)}
@@ -267,6 +268,7 @@ $('#timeSeg').addEventListener('click',function(e){
 function syncPayUI(){
   $$('#paySeg .seg').forEach(function(b){b.classList.toggle('sel',b.dataset.pay===payMode)});
   $('#changeBox').classList.toggle('hidden',payMode!=='cash');
+  $('#qrHint').classList.toggle('hidden',payMode!=='qr');
 }
 $('#paySeg').addEventListener('click',function(e){
   var b=e.target.closest('[data-pay]');if(!b)return;payMode=b.dataset.pay;syncPayUI();validateCheckout();
@@ -286,6 +288,82 @@ function changeAmount(total){
   if(changeChoice==='none')return 0;
   if(changeChoice){var v=parseInt(changeChoice,10);return isNaN(v)?null:v}
   return null;
+}
+/* QR-оплата: публичные реквизиты и статичный QR берутся из window.PAYMENT_CONFIG
+   (js/config.js). Автоматической проверки платежа нет: статус оплаты вручную
+   выставляет оператор в админке, клиент получает подтверждение через notify-status. */
+function paymentConfig(){return window.PAYMENT_CONFIG||{}}
+function paymentRef(order){return 'SKATERT-'+order.num}
+function fallbackCopyText(text,done){
+  var ta=document.createElement('textarea');
+  ta.value=text;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy')}catch(e){}
+  document.body.removeChild(ta);done();
+}
+function copyPaymentText(text){
+  var done=function(){toast(t('copied'))};
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done,function(){fallbackCopyText(text,done)});
+  }else fallbackCopyText(text,done);
+}
+function qrCopyButton(value){
+  return '<button class="copy-btn" type="button" data-copy="'+esc(String(value))+'">'+esc(t('copy'))+'</button>';
+}
+function qrPaymentHtml(order,inHistory){
+  if(!order||order.payMode!=='qr')return '';
+  var cfg=paymentConfig(),ref=paymentRef(order),amount=Math.round(Number(order.total)||0);
+  var payStatus=order.paymentStatus||'pending';
+  if(order.status==='cancelled'){
+    return payStatus==='paid'
+      ? '<div class="qr-panel"><h3>📱 '+esc(t('qr_pay_title'))+'</h3><p class="qr-note">'+esc(t('qr_cancelled_paid'))+'</p></div>'
+      : '';
+  }
+  if(payStatus==='paid'){
+    return inHistory
+      ? '<p class="qr-paid-note">✅ '+esc(t('qr_paid'))+'</p>'
+      : '<div class="qr-panel"><h3>📱 '+esc(t('qr_pay_title'))+'</h3><p class="qr-paid-note">✅ '+esc(t('qr_paid'))+'</p></div>';
+  }
+  var hasDetails=!!(cfg.bankName||cfg.accountNumber||cfg.accountHolder);
+  var imageHtml=cfg.qrImageUrl
+    ? '<div class="qr-image-wrap"><img class="qr-image" src="'+esc(cfg.qrImageUrl)+'" alt="VietQR"><div class="qr-placeholder hidden">📱<br>'+esc(t('qr_static_missing'))+'</div></div>'
+    : '<div class="qr-placeholder">📱<br>'+esc(t('qr_static_missing'))+'</div>';
+  var rows=''
+    +'<div class="qr-row"><span>'+esc(t('qr_pay_amount'))+'</span><span><b>'+esc(fmtFull(amount))+' ₫</b> '+qrCopyButton(amount)+'</span></div>'
+    +'<div class="qr-row"><span>'+esc(t('qr_pay_comment'))+'</span><span><b>'+esc(ref)+'</b> '+qrCopyButton(ref)+'</span></div>';
+  if(cfg.bankName)rows+='<div class="qr-row"><span>'+esc(t('qr_pay_bank'))+'</span><b>'+esc(cfg.bankName)+'</b></div>';
+  if(cfg.accountNumber)rows+='<div class="qr-row"><span>'+esc(t('qr_pay_account'))+'</span><span><b>'+esc(cfg.accountNumber)+'</b> '+qrCopyButton(cfg.accountNumber)+'</span></div>';
+  if(cfg.accountHolder)rows+='<div class="qr-row"><span>'+esc(t('qr_pay_holder'))+'</span><b>'+esc(cfg.accountHolder)+'</b></div>';
+  var support=cfg.supportUrl?'<a class="btn dark bigbtn" href="'+esc(cfg.supportUrl)+'" target="_blank" rel="noopener">💬 '+esc(t('support'))+'</a>':'';
+  return '<section class="qr-panel"><h3>📱 '+esc(t('qr_pay_title'))+'</h3>'
+    +(cfg.isTest?'<span class="qr-test-badge">'+esc(t('qr_test_notice'))+'</span>':'')
+    +imageHtml+'<div class="qr-rows">'+rows+'</div>'
+    +(!hasDetails?'<p class="qr-note">'+esc(t('qr_details_missing'))+'</p>':'')
+    +'<p class="qr-note">'+esc(t('qr_instruction'))+'</p>'+support+'</section>';
+}
+function bindQrPanel(scope){
+  if(!scope)return;
+  $$('[data-copy]',scope).forEach(function(b){
+    b.addEventListener('click',function(){copyPaymentText(b.getAttribute('data-copy'))});
+  });
+  $$('.qr-image',scope).forEach(function(img){
+    var fallback=function(){
+      img.classList.add('hidden');
+      var wrap=img.closest('.qr-image-wrap');
+      var ph=wrap?wrap.querySelector('.qr-placeholder'):null;if(ph)ph.classList.remove('hidden');
+    };
+    if(img.complete&&img.naturalWidth===0)fallback();else img.addEventListener('error',fallback);
+  });
+}
+function renderSuccessPayment(){
+  var box=$('#successPayment');if(!box)return;
+  if(lastSuccessOrder){
+    $('#successText').textContent=lastSuccessOrder.payMode==='qr'
+      ? t('order_text_qr',{n:lastSuccessOrder.num,total:fmt(lastSuccessOrder.total),ref:paymentRef(lastSuccessOrder)})
+      : t('order_text',{n:lastSuccessOrder.num,total:fmt(lastSuccessOrder.total)});
+  }
+  box.innerHTML=lastSuccessOrder?qrPaymentHtml(lastSuccessOrder,false):'';
+  bindQrPanel(box);
 }
 function renderCheckout(){
   $('#coAddress').value=addressText;
@@ -325,17 +403,17 @@ $('#placeOrder').addEventListener('click',function(){
     coords:mapCoords,courierNote:$('#coCourierNote').value.trim(),
     phone:phonePrefix+phoneDigits,name:profile.name||'',
     timeMode:timeMode,slotAt:slotVal,slotLabel:slotLabel,
-    payMode:payMode,changeFrom:payMode==='cash'?changeAmount(total):null,
+    payMode:payMode,changeFrom:payMode==='cash'?changeAmount(total):null,paymentStatus:'pending',
     lang:curLang(),status:'new'
   };
   function finish(serverOrder){
-    if(serverOrder){order.num=serverOrder.order_no||order.num;order.total=serverOrder.total_vnd||order.total;order.serverId=serverOrder.order_id||null}
+    if(serverOrder){order.num=serverOrder.order_no||order.num;order.total=serverOrder.total_vnd||order.total;order.serverId=serverOrder.order_id||null;order.paymentStatus=serverOrder.payment_status||order.paymentStatus||'pending'}
     orders.push(order);save('skatert_orders',orders);
     if(serverOrder){serverOrders=null;loadServerHistory()}
     profile.phone=order.phone;save('skatert_profile',profile);
     cart={};save('skatert_cart',cart);
-    $('#successText').textContent=t('order_text',{n:order.num,total:fmt(order.total)});
-    refreshAfterCart();showView('success');
+    lastSuccessOrder=order;
+    refreshAfterCart();renderSuccessPayment();showView('success');
   }
   var api=window.SkatertAPI;
   var wa=window.Telegram&&Telegram.WebApp;
@@ -534,6 +612,8 @@ function renderHistory(){
     var d=new Date(o.createdAt);
     var when=o.timeMode==='slot'&&o.slotLabel?t('slot_at',{x:o.slotLabel}):'⚡ '+t('asap');
     var pay=o.payMode==='cash'?t('cash_short'):t('qr_short');
+    var payStatus=o.paymentStatus||'pending';
+    if(o.payMode==='qr')pay+=' • '+t(payStatus==='paid'?'payment_paid':payStatus==='cancelled'?'payment_cancelled':'payment_pending');
     var change='';
     if(o.payMode==='cash')change=o.changeFrom?t('change_from',{x:fmt(o.changeFrom)}):t('change_none_short');
     var items=o.items.map(function(it){return '<div class="orow"><span>'+esc(it.name)+' ×'+it.qty+'</span><b style="color:var(--text)">'+esc(fmt(it.price*it.qty))+'</b></div>'}).join('');
@@ -541,8 +621,11 @@ function renderHistory(){
       +'<div class="orow"><span>'+esc(d.toLocaleString(curLang()))+'</span><span>'+esc(fmt(o.total))+'</span></div>'+items
       +'<div class="orow"><span>📍 '+esc(o.address)+'</span></div>'
       +'<div class="orow"><span>🕐 '+esc(when)+'</span><span>'+esc(pay)+(change?' • '+esc(change):'')+'</span></div>'
-      +'<div class="orow"><span>📞 '+esc(o.phone)+'</span></div></section>';
+      +'<div class="orow"><span>📞 '+esc(o.phone)+'</span></div>'
+      +(qrPaymentHtml(o,true)?'<div class="history-payment">'+qrPaymentHtml(o,true)+'</div>':'')
+      +'</section>';
   }).join('');
+  bindQrPanel(box);
 }
 function mapServerOrder(o){
   var d=o.delivery_at?new Date(o.delivery_at):null,slotLabel='';
@@ -559,7 +642,7 @@ function mapServerOrder(o){
     address:o.address,coords:(o.lat!=null&&o.lng!=null)?{lat:Number(o.lat),lng:Number(o.lng)}:null,
     courierNote:o.courier_note||'',phone:o.phone||'',name:o.customer_name||'',
     timeMode:o.time_mode,slotAt:o.delivery_at||null,slotLabel:slotLabel,
-    payMode:o.pay_mode==='qr_bank'?'qr':'cash',changeFrom:o.change_from_vnd,
+    payMode:o.pay_mode==='qr_bank'?'qr':'cash',changeFrom:o.change_from_vnd,paymentStatus:o.payment_status||'pending',
     lang:o.lang||curLang(),status:o.status||'new',serverId:o.id
   };
 }
@@ -571,7 +654,7 @@ function loadServerHistory(){
     if(currentView==='profile')renderHistory();
   }).catch(function(e){console.error('getMyOrders failed',e)});
 }
-function renderAll(){renderTiles();renderAddrBanner();if(!$('#catView').classList.contains('hidden')){renderPills();renderGrid()}renderCart();renderCartBar();renderProfile();renderSlots()}
+function renderAll(){renderTiles();renderAddrBanner();if(!$('#catView').classList.contains('hidden')){renderPills();renderGrid()}renderCart();renderCartBar();renderProfile();renderSlots();if(currentView==='success')renderSuccessPayment();if(!$('#historyPane').classList.contains('hidden'))renderHistory()}
 initTelegram();
 if(!profile.name){/* имя подставит Telegram при запуске в TG */}
 applyI18n();renderAll();renderAddrBanner();renderCartBar();
