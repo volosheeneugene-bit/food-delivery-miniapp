@@ -31,6 +31,11 @@ function cartCount(){return cartEntries().reduce(function(a,e){return a+e.qty},0
 function cartSubtotal(){return cartEntries().reduce(function(a,e){return a+e.qty*e.p.price_vnd},0)}
 function deliveryFee(sub){return sub>=FREE_FROM?0:DELIVERY_FEE}
 function stockMax(p){return typeof p.stock==='number'?p.stock:Infinity}
+/* Дананг — UTC+7 круглый год (DST во Вьетнаме нет). Слоты и «как можно
+   скорее» считаем по времени ресторана, а не по таймзоне телефона. */
+var TZ_OFFSET_MS=7*60*60*1000;
+function vnParts(ms){var d=new Date(ms+TZ_OFFSET_MS);return{y:d.getUTCFullYear(),mo:d.getUTCMonth(),d:d.getUTCDate(),h:d.getUTCHours(),mi:d.getUTCMinutes()}}
+function vnDateFromParts(y,mo,d,h,mi){return new Date(Date.UTC(y,mo,d,h,mi,0,0)-TZ_OFFSET_MS)}
 function toast(msg){var el=$('#toast');el.textContent=msg;el.classList.remove('hidden');clearTimeout(el._t);el._t=setTimeout(function(){el.classList.add('hidden')},2200)}
 function ask(msg,cb){var wa=window.Telegram&&Telegram.WebApp;if(wa&&wa.showConfirm){wa.showConfirm(msg,cb)}else{cb(window.confirm(msg))}}
 /* тема и Telegram */
@@ -174,6 +179,56 @@ function addToCart(id,n){
 }
 function setQty(id,q){if(q<=0)delete cart[id];else cart[id]=Math.min(q,stockMax(byId[id]));save('skatert_cart',cart);refreshAfterCart()}
 function refreshAfterCart(){renderCart();renderCartBar();if(currentView==='menu'&&!$('#catView').classList.contains('hidden'))renderGrid();if(currentProduct&&!$('#productBack').classList.contains('hidden'))renderProductAction()}
+function applyCatalog(fresh){
+  if(!fresh||!fresh.products||!fresh.products.length)return false;
+  MENU=fresh;
+  byId={};MENU.products.forEach(function(p){byId[p.id]=p});
+  catById={};MENU.categories.forEach(function(c){catById[c.id]=c});
+  return true;
+}
+/* После обновления каталога убираем из корзины то, что стало недоступно,
+   и урезаем количество до остатка. Возвращает списки изменений для тоста. */
+function reconcileCart(){
+  var removed=[],reduced=[];
+  Object.keys(cart).forEach(function(id){
+    var p=byId[id];
+    if(!p){delete cart[id];removed.push(id);return}
+    if(!p.is_available||p.stock===0){delete cart[id];removed.push(loc(p.name));return}
+    if(typeof p.stock==='number'&&cart[id]>p.stock){
+      reduced.push(loc(p.name)+' ×'+p.stock);
+      cart[id]=p.stock;
+      if(cart[id]<=0)delete cart[id];
+    }
+  });
+  if(removed.length||reduced.length){save('skatert_cart',cart);refreshAfterCart()}
+  return {removed:removed,reduced:reduced};
+}
+function notifyCartReconcile(rec){
+  if(!rec)return;
+  if(rec.removed.length){toast(t('cart_cleaned'));return}
+  if(rec.reduced.length)toast(t('cart_reduced',{items:rec.reduced.join(', ')}));
+}
+function reloadCatalogAndReconcile(){
+  var api=window.SkatertAPI;
+  if(!api||!api.enabled)return;
+  api.loadCatalog().then(function(fresh){
+    if(!applyCatalog(fresh))return;
+    var rec=reconcileCart();
+    renderAll();
+    if(currentView==='checkout')renderCheckout();
+    notifyCartReconcile(rec);
+  }).catch(function(e){console.error('catalog reload failed',e)});
+}
+function orderErrorMessage(code){
+  var map={
+    item_unavailable:'item_gone',item_out_of_stock:'item_gone',below_minimum:'err_below_minimum',
+    bad_change:'err_bad_change',bad_phone:'err_bad_phone',bad_address:'err_bad_address',
+    bad_slot:'err_bad_slot',slot_too_soon:'err_slot_too_soon',slot_not_aligned:'err_bad_slot',
+    slot_out_of_hours:'err_slot_out_of_hours',slot_too_far:'err_slot_too_far',
+    asap_closed:'err_asap_closed',empty_items:'cart_empty'
+  };
+  return t(map[code]||'order_failed');
+}
 function renderCartBar(){
   var n=cartCount(),sub=cartSubtotal();
   $('#headCartCount').textContent=n;
@@ -213,9 +268,29 @@ $('#toCheckout').addEventListener('click',function(){if(cartSubtotal()>=MIN_ORDE
 /* оформление */
 function parsePhoneToDigits(){
   var d=(profile.phone||'').replace(/\D/g,'');
-  if(phonePrefix==='+7'){if(d.indexOf('7')===0)d=d.slice(1)}
-  else{if(d.indexOf('84')===0)d=d.slice(2);if(d.indexOf('0')===0)d=d.slice(1)}
+  if(phonePrefix==='+7'){
+    if(d.indexOf('84')===0)d=d.slice(2);
+    if(d.length>10&&d.indexOf('8')===0)d=d.slice(1);
+    if(d.length>10&&d.indexOf('7')===0)d=d.slice(1);
+  }else{
+    if(d.indexOf('84')===0)d=d.slice(2);
+    else if(d.length>10&&d.indexOf('7')===0)d=d.slice(1);
+    else if(d.indexOf('0')===0)d=d.slice(1);
+  }
   phoneDigits=d.slice(0,phonePrefix==='+7'?10:9);
+}
+/* Приводим ввод из профиля к формату сервера: +84 и 9 цифр или +7 и 10 цифр.
+   Понимаем пробелы, скобки, +84/84, +7/7/8 и ведущий 0. */
+function normalizePhone(raw){
+  var s=String(raw||'').trim();
+  var d=s.replace(/\D/g,'');
+  if(!d)return '';
+  if(/^\+?84/.test(s)||d.indexOf('84')===0){d=d.replace(/^84/,'');return d?'+84'+d.slice(0,9):''}
+  if(/^\+?7/.test(s)){if(d.length>10&&d.charAt(0)==='7')d=d.slice(1);return '+7'+d.slice(0,10)}
+  if(d.length===11&&d.charAt(0)==='8'){d=d.slice(1);return '+7'+d.slice(0,10)}
+  if(d.charAt(0)==='0'){d=d.slice(1);return d?'+84'+d.slice(0,9):''}
+  if(d.length===10)return '+7'+d;
+  return d?'+84'+d.slice(0,9):'';
 }
 function renderPhoneDigits(){
   var len=phonePrefix==='+7'?10:9,box=$('#phoneDigits');box.innerHTML='';
@@ -238,19 +313,22 @@ $('#phonePrefix').addEventListener('click',function(){
   phonePrefix=phonePrefix==='+84'?'+7':'+84';parsePhoneToDigits();renderPhoneDigits();validateCheckout();
 });
 function slotOptions(){
-  var out=[],now=new Date();
+  var out=[],now=Date.now(),base=vnParts(now);
   for(var d=0;d<2;d++){for(var m=11*60;m<=23*60;m+=30){
-    var dt=new Date(now.getFullYear(),now.getMonth(),now.getDate()+d,Math.floor(m/60),m%60);
-    if(dt.getTime()<now.getTime()+60*60000)continue;
-    var hh=('0'+dt.getHours()).slice(-2),mm=('0'+dt.getMinutes()).slice(-2);
+    var dt=vnDateFromParts(base.y,base.mo,base.d+d,Math.floor(m/60),m%60);
+    if(dt.getTime()<now+60*60000)continue;
+    var p=vnParts(dt.getTime());
+    var hh=('0'+p.h).slice(-2),mm=('0'+p.mi).slice(-2);
     out.push({value:dt.toISOString(),label:(d===0?t('today'):t('tomorrow'))+' '+hh+':'+mm});
   }}
   return out;
 }
 function renderSlots(){
-  var sel=$('#slotSelect');sel.innerHTML=slotOptions().map(function(o){return '<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>'}).join('');
+  var sel=$('#slotSelect'),prev=sel.value,opts=slotOptions();
+  sel.innerHTML=opts.map(function(o){return '<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>'}).join('');
+  if(prev&&opts.some(function(o){return o.value===prev}))sel.value=prev;
 }
-function asapAvailable(){var n=new Date();return n.getHours()<22}
+function asapAvailable(){var p=vnParts(Date.now()),m=p.h*60+p.mi;return m>=10*60&&m<22*60}
 function syncTimeUI(){
   $$('#timeSeg .seg').forEach(function(b){b.classList.toggle('sel',b.dataset.mode===timeMode)});
   var asapBtn=$('#timeSeg [data-mode="asap"]');
@@ -392,6 +470,23 @@ $('#checkoutBack').addEventListener('click',function(){showView('cart')});
 $('#coMapBtn').addEventListener('click',function(){openMap('checkout')});
 $('#placeOrder').addEventListener('click',function(){
   var btn=this;
+  if(timeMode==='slot'){
+    var prevSlot=$('#slotSelect').value;
+    renderSlots();
+    var slotNow=$('#slotSelect').value;
+    if(!slotNow){toast(t('err_slot_too_soon'));syncTimeUI();validateCheckout();return}
+    if(prevSlot&&slotNow!==prevSlot){
+      var sel=$('#slotSelect'),label=sel.options[sel.selectedIndex]?sel.options[sel.selectedIndex].text:'';
+      toast(t('slot_updated',{x:label}));syncTimeUI();validateCheckout();return;
+    }
+  }else if(!asapAvailable()){
+    timeMode='slot';renderSlots();syncTimeUI();validateCheckout();toast(t('err_asap_closed'));return;
+  }
+  var rec=reconcileCart();
+  if(rec.removed.length){toast(t('cart_cleaned'));renderCheckout();return}
+  if(rec.reduced.length){toast(t('cart_reduced',{items:rec.reduced.join(', ')}));renderCheckout();return}
+  validateCheckout();
+  if(btn.disabled)return;
   var sub=cartSubtotal(),fee=deliveryFee(sub),total=sub+fee;
   var slotVal=timeMode==='slot'?$('#slotSelect').value:null;
   var slotLabel='';
@@ -431,7 +526,15 @@ $('#placeOrder').addEventListener('click',function(){
     }).then(finish).catch(function(err){
       console.error('createOrder failed',err);
       btn.disabled=false;btn.textContent=oldText;
-      toast(t('order_failed')+(err&&err.message?' ('+err.message+')':''));
+      var code=err&&err.message?err.message:'';
+      if(code==='item_unavailable'||code==='item_out_of_stock'){
+        toast(t('item_gone'));reloadCatalogAndReconcile();return;
+      }
+      if(code==='below_minimum')reloadCatalogAndReconcile();
+      if(code==='asap_closed'){timeMode='slot';renderSlots()}
+      else if(code==='bad_slot'||code.indexOf('slot_')===0)renderSlots();
+      syncTimeUI();validateCheckout();
+      toast(orderErrorMessage(code));
     });
     return;
   }
@@ -599,7 +702,9 @@ $('#editToggle').addEventListener('click',function(){
 });
 $('#editForm').addEventListener('submit',function(e){
   e.preventDefault();
-  profile.name=$('#editName').value.trim();profile.phone=$('#editPhone').value.trim();
+  profile.name=$('#editName').value.trim();
+  profile.phone=normalizePhone($('#editPhone').value);
+  $('#editPhone').value=profile.phone;
   save('skatert_profile',profile);renderProfile();$('#editForm').classList.add('hidden');
 });
 function statusTextKey(s){return {new:'status_new',confirmed:'status_confirmed',delivering:'status_delivering',delivered:'status_delivered',cancelled:'status_cancelled'}[s]||'status_new'}
@@ -630,9 +735,10 @@ function renderHistory(){
 function mapServerOrder(o){
   var d=o.delivery_at?new Date(o.delivery_at):null,slotLabel='';
   if(d){
-    var now=new Date(),tom=new Date(now);tom.setDate(now.getDate()+1);
-    var hh=('0'+d.getHours()).slice(-2),mm=('0'+d.getMinutes()).slice(-2);
-    var day=d.toDateString()===now.toDateString()?t('today'):(d.toDateString()===tom.toDateString()?t('tomorrow'):d.toLocaleDateString(curLang()));
+    var p=vnParts(d.getTime()),nowP=vnParts(Date.now()),tomP=vnParts(vnDateFromParts(nowP.y,nowP.mo,nowP.d+1,0,0).getTime());
+    var hh=('0'+p.h).slice(-2),mm=('0'+p.mi).slice(-2);
+    var sameDay=function(a,b){return a.y===b.y&&a.mo===b.mo&&a.d===b.d};
+    var day=sameDay(p,nowP)?t('today'):(sameDay(p,tomP)?t('tomorrow'):d.toLocaleDateString(curLang()));
     slotLabel=day+' '+hh+':'+mm;
   }
   return {
@@ -662,14 +768,10 @@ if(!LANG)$('#langBack').classList.remove('hidden');
 /* Каталог из Supabase, если бэкенд подключён (js/config.js); иначе остаётся демо-меню из data.js */
 if(window.SkatertAPI&&SkatertAPI.enabled){
   SkatertAPI.loadCatalog().then(function(fresh){
-    if(fresh&&fresh.products&&fresh.products.length){
-      MENU=fresh;
-      byId={};MENU.products.forEach(function(p){byId[p.id]=p});
-      catById={};MENU.categories.forEach(function(c){catById[c.id]=c});
-      Object.keys(cart).forEach(function(k){if(!byId[k])delete cart[k]});
-      save('skatert_cart',cart);
-      renderAll();
-    }
+    if(!applyCatalog(fresh))return;
+    var rec=reconcileCart();
+    renderAll();
+    notifyCartReconcile(rec);
   }).catch(function(e){console.error('catalog load failed, demo data kept',e)});
 }
 loadServerHistory();

@@ -25,7 +25,9 @@ qr_static_missing:"Статичный QR будет добавлен в наст
 qr_instruction:"Оплатите точную сумму и укажите назначение платежа. Оператор вручную подтвердит оплату после проверки поступления.",
 qr_paid:"Оплата по QR подтверждена оператором.",qr_cancelled_paid:"Заказ отменён. Если QR уже оплачен, оператор вернёт деньги вручную вне приложения.",
 copy:"Копировать",copied:"Скопировано",payment_pending:"Оплата ожидается",payment_paid:"Оплачено",payment_cancelled:"Оплата отменена",
-order_text_qr:"Заказ №{n} на {total} принят и ожидает оплаты по QR. Назначение платежа: {ref}."
+order_text_qr:"Заказ №{n} на {total} принят и ожидает оплаты по QR. Назначение платежа: {ref}.",
+cart_cleaned:"Корзина обновлена: недоступные блюда удалены.",cart_reduced:"Количество уменьшено до остатка: {items}.",item_gone:"Это блюдо стало недоступно и удалено из корзины.",
+err_below_minimum:"Минимальный заказ — 100k ₫. Добавьте блюд и попробуйте снова.",err_bad_change:"Сдача меньше суммы заказа. Укажите сумму не меньше итога или «сдача не нужна».",err_bad_phone:"Проверьте номер телефона.",err_bad_address:"Укажите адрес доставки.",err_bad_slot:"Выберите время из списка.",err_slot_too_soon:"Это время уже слишком близко. Выберите более поздний слот.",err_slot_out_of_hours:"Доставка работает с 11:00 до 23:00 по времени Дананга.",err_slot_too_far:"Выберите время на сегодня или завтра.",err_asap_closed:"Сейчас «как можно скорее» недоступно — выберите время на сегодня или завтра.",slot_updated:"Выбранное время уже недоступно. Поставили ближайшее: {x}. Нажмите «Заказать» ещё раз."
 },
 en:{
 menu:"Menu",cart:"Cart",profile:"Profile",history:"Order history",name:"Name",phone:"PHONE",language:"Language",
@@ -53,7 +55,9 @@ qr_static_missing:"A static QR code will be added in the payment settings.",qr_d
 qr_instruction:"Pay the exact amount and use the payment reference. The operator will manually confirm the payment after checking receipt.",
 qr_paid:"The operator has confirmed the QR payment.",qr_cancelled_paid:"The order was cancelled. If the QR was already paid, the operator will refund manually outside the app.",
 copy:"Copy",copied:"Copied",payment_pending:"Payment pending",payment_paid:"Paid",payment_cancelled:"Payment cancelled",
-order_text_qr:"Order #{n} for {total} was accepted and is awaiting QR payment. Payment reference: {ref}."
+order_text_qr:"Order #{n} for {total} was accepted and is awaiting QR payment. Payment reference: {ref}.",
+cart_cleaned:"Cart updated: unavailable items were removed.",cart_reduced:"Quantity reduced to the remaining stock: {items}.",item_gone:"This dish became unavailable and was removed from the cart.",
+err_below_minimum:"Minimum order is 100k ₫. Add more dishes and try again.",err_bad_change:"The change amount is below the order total. Enter at least the total or choose “No change needed”.",err_bad_phone:"Please check the phone number.",err_bad_address:"Please enter a delivery address.",err_bad_slot:"Please choose a time from the list.",err_slot_too_soon:"This time is too close. Please choose a later slot.",err_slot_out_of_hours:"Delivery works from 11:00 to 23:00 Da Nang time.",err_slot_too_far:"Please choose a time today or tomorrow.",err_asap_closed:"“As soon as possible” is unavailable now — choose a time today or tomorrow.",slot_updated:"The selected time is no longer available. We set the nearest one: {x}. Tap “Order” again."
 },
 vi:{
 menu:"Thực đơn",cart:"Cart",profile:"Giỏ hàng",profile_label:"Hồ sơ",history:"Lịch sử đơn hàng",name:"Tên",phone:"ĐIỆN THOẠI",language:"Ngôn ngữ",
@@ -81,7 +85,9 @@ qr_static_missing:"Mã QR tĩnh sẽ được thêm trong phần cài đặt tha
 qr_instruction:"Thanh toán đúng số tiền và ghi đúng nội dung. Nhân viên sẽ xác nhận thủ công sau khi kiểm tra tiền đã vào.",
 qr_paid:"Nhân viên đã xác nhận thanh toán QR.",qr_cancelled_paid:"Đơn đã hủy. Nếu đã thanh toán QR, nhân viên sẽ hoàn tiền thủ công bên ngoài ứng dụng.",
 copy:"Sao chép",copied:"Đã sao chép",payment_pending:"Chờ thanh toán",payment_paid:"Đã thanh toán",payment_cancelled:"Thanh toán đã hủy",
-order_text_qr:"Đơn #{n} trị giá {total} đã tiếp nhận và đang chờ thanh toán QR. Nội dung: {ref}."
+order_text_qr:"Đơn #{n} trị giá {total} đã tiếp nhận và đang chờ thanh toán QR. Nội dung: {ref}.",
+cart_cleaned:"Giỏ hàng đã cập nhật: các món không còn phục vụ đã được xóa.",cart_reduced:"Số lượng đã giảm theo tồn kho: {items}.",item_gone:"Món này đã hết và được xóa khỏi giỏ hàng.",
+err_below_minimum:"Đơn tối thiểu 100k ₫. Hãy thêm món và thử lại.",err_bad_change:"Tiền thừa nhỏ hơn tổng đơn. Nhập số tiền không nhỏ hơn tổng hoặc chọn “Không cần tiền thừa”.",err_bad_phone:"Vui lòng kiểm tra số điện thoại.",err_bad_address:"Vui lòng nhập địa chỉ giao hàng.",err_bad_slot:"Vui lòng chọn thời gian trong danh sách.",err_slot_too_soon:"Thời gian này quá gần. Vui lòng chọn khung giờ muộn hơn.",err_slot_out_of_hours:"Giao hàng từ 11:00 đến 23:00 theo giờ Đà Nẵng.",err_slot_too_far:"Vui lòng chọn thời gian hôm nay hoặc ngày mai.",err_asap_closed:"Hiện không thể giao ngay — vui lòng chọn giờ hôm nay hoặc ngày mai.",slot_updated:"Thời gian đã chọn không còn trống. Đã đặt khung gần nhất: {x}. Hãy nhấn “Đặt hàng” lần nữa."
 }};
 window.I18N.vi.cart = "Giỏ hàng";
 window.I18N.vi.profile = "Hồ sơ";

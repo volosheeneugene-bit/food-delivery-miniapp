@@ -220,20 +220,45 @@
     var newStatus = patch.status || prevStatus;
     var newPay = patch.payment_status || prevPay;
     detailError("");
+    if (prevStatus === "cancelled" && newStatus !== "cancelled") {
+      detailError("Отменённый заказ нельзя вернуть в работу: остатки уже возвращены. Создайте новый заказ.");
+      return;
+    }
     if (btn) btn.disabled = true;
-    sb.from("orders").update(patch).eq("id", o.id).then(function (res) {
-      if (res.error) {
-        if (btn) btn.disabled = false;
-        detailError("Ошибка: " + res.error.message);
-        return;
-      }
+    var done = function (updated) {
       detailDirty = false;
       loadOrders();
-      notifyClient(o, prevStatus, newStatus, prevPay, newPay);
-    }, function (err) {
+      notifyClient(updated || o, prevStatus, newStatus, prevPay, newPay);
+    };
+    var fail = function (err) {
       if (btn) btn.disabled = false;
-      detailError("Ошибка: " + (err.message || err));
-    });
+      detailError("Ошибка: " + (err && err.message ? err.message : err));
+    };
+
+    // Отмена идёт через RPC: он атомарно возвращает остатки на склад.
+    if (newStatus === "cancelled" && prevStatus !== "cancelled") {
+      sb.rpc("cancel_order", { p_order_id: o.id }).then(function (res) {
+        if (res.error) return fail(res.error);
+        var data = res.data || {};
+        if (!data.ok) return fail(data.error || "cancel_failed");
+        var updated = Object.assign({}, o, data.order || {}, { status: "cancelled" });
+        if (patch.payment_status && patch.payment_status !== o.payment_status) {
+          sb.from("orders").update({ payment_status: patch.payment_status }).eq("id", o.id).then(function (r2) {
+            if (r2.error) return fail(r2.error);
+            updated.payment_status = patch.payment_status;
+            done(updated);
+          }, fail);
+          return;
+        }
+        done(updated);
+      }, fail);
+      return;
+    }
+
+    sb.from("orders").update(patch).eq("id", o.id).then(function (res) {
+      if (res.error) return fail(res.error);
+      done(Object.assign({}, o, patch));
+    }, fail);
   }
 
   function renderDetail() {
@@ -291,7 +316,7 @@
     $$("[data-quick-status]").forEach(function (b) {
       b.addEventListener("click", function () {
         var next = b.getAttribute("data-quick-status");
-        if (next === "cancelled" && !window.confirm("Отменить заказ №" + o.order_no + "?\n\nКлиент получит уведомление в Telegram.")) return;
+        if (next === "cancelled" && !window.confirm("Отменить заказ №" + o.order_no + "?\n\nОстатки блюд вернутся на склад, клиент получит уведомление в Telegram.")) return;
         saveOrder(o, { status: next }, b);
       });
     });

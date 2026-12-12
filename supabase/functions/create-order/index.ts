@@ -8,9 +8,9 @@
 // Фронт присылает только id товаров и количества; цены, доставку и минимум
 // сервер пересчитывает из БД — подменить сумму с клиента нельзя.
 
-const MIN_ORDER = 100000;
-const FREE_FROM = 500000;
-const DELIVERY_FEE = 20000;
+// Минимум 100 000 ₫, доставка 20 000 ₫, бесплатно от 500 000 ₫ товаров.
+// Эти правила продублированы в SQL-функции public.create_order — она
+// пересчитывает суммы из БД и не доверяет клиенту.
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -111,6 +111,69 @@ async function sendTelegram(chatId: string | number, text: string): Promise<void
   }
 }
 
+// Дананг живёт в UTC+7 круглый год (DST во Вьетнаме нет), поэтому
+// локальное время считаем сдвигом, не завися от таймзоны сервера.
+const TZ_OFFSET_MS = 7 * 60 * 60 * 1000;
+const SLOT_STEP_MIN = 30;
+const OPEN_MIN = 11 * 60;
+const LAST_SLOT_MIN = 23 * 60;
+const ASAP_FROM_MIN = 10 * 60;
+const ASAP_UNTIL_MIN = 22 * 60;
+
+function vnParts(ms: number) {
+  const d = new Date(ms + TZ_OFFSET_MS);
+  return {
+    y: d.getUTCFullYear(),
+    mo: d.getUTCMonth(),
+    d: d.getUTCDate(),
+    h: d.getUTCHours(),
+    mi: d.getUTCMinutes(),
+    s: d.getUTCSeconds(),
+    ms: d.getUTCMilliseconds(),
+  };
+}
+
+// Возвращает код ошибки или null. Клиент предлагает слоты каждые 30 минут
+// с 11:00 до 23:00 только на сегодня/завтра, сервер обязан это повторить.
+function validateSlot(raw: string): string | null {
+  const t = new Date(raw).getTime();
+  if (!raw || !Number.isFinite(t)) return "bad_slot";
+
+  const now = Date.now();
+  if (t < now + 50 * 60000) return "slot_too_soon";
+
+  const p = vnParts(t);
+  if (p.s !== 0 || p.ms !== 0 || p.mi % SLOT_STEP_MIN !== 0) return "slot_not_aligned";
+
+  const minutesOfDay = p.h * 60 + p.mi;
+  if (minutesOfDay < OPEN_MIN || minutesOfDay > LAST_SLOT_MIN) return "slot_out_of_hours";
+
+  const nowP = vnParts(now);
+  const endOfTomorrow = Date.UTC(nowP.y, nowP.mo, nowP.d + 2, 0, 0, 0, 0) - TZ_OFFSET_MS;
+  if (t >= endOfTomorrow) return "slot_too_far";
+
+  return null;
+}
+
+function asapOpen(now = Date.now()): boolean {
+  const p = vnParts(now);
+  const minutesOfDay = p.h * 60 + p.mi;
+  return minutesOfDay >= ASAP_FROM_MIN && minutesOfDay < ASAP_UNTIL_MIN;
+}
+
+function normalizeItems(items: unknown[]): { clean: { id: string; qty: number }[]; error?: string } {
+  const map = new Map<string, number>();
+  for (const it of items) {
+    const id = String((it as Record<string, unknown>).id || "");
+    const qty = Math.floor(Number((it as Record<string, unknown>).qty || 0));
+    if (!/^[a-z0-9_]+$/.test(id) || qty < 1 || qty > 99) return { clean: [], error: "bad_item" };
+    map.set(id, (map.get(id) || 0) + qty);
+  }
+  const clean = Array.from(map, ([id, qty]) => ({ id, qty }));
+  if (clean.some((i) => i.qty > 99)) return { clean: [], error: "bad_item" };
+  return { clean };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -130,13 +193,9 @@ Deno.serve(async (req: Request) => {
 
   const items = Array.isArray(payload.items) ? payload.items : [];
   if (!items.length) return json({ error: "empty_items" }, 400);
-  const cleanItems: { id: string; qty: number }[] = [];
-  for (const it of items) {
-    const id = String((it as Record<string, unknown>).id || "");
-    const qty = Math.floor(Number((it as Record<string, unknown>).qty || 0));
-    if (!/^[a-z0-9_]+$/.test(id) || qty < 1 || qty > 99) return json({ error: "bad_item" }, 400);
-    cleanItems.push({ id, qty });
-  }
+  const normalized = normalizeItems(items);
+  if (normalized.error) return json({ error: normalized.error }, 400);
+  const cleanItems = normalized.clean;
 
   const phone = String(payload.phone || "");
   if (!/^(\+84\d{9}|\+7\d{10})$/.test(phone)) return json({ error: "bad_phone" }, 400);
@@ -146,13 +205,11 @@ Deno.serve(async (req: Request) => {
   const timeMode = payload.time_mode === "slot" ? "slot" : "asap";
   let deliveryAt: string | null = null;
   if (timeMode === "slot") {
-    const raw = String(payload.delivery_at || "");
-    const t = new Date(raw).getTime();
-    const now = Date.now();
-    if (!raw || Number.isNaN(t) || t < now + 50 * 60000 || t > now + 2 * 86400000) {
-      return json({ error: "bad_slot" }, 400);
-    }
-    deliveryAt = new Date(t).toISOString();
+    const slotError = validateSlot(String(payload.delivery_at || ""));
+    if (slotError) return json({ error: slotError }, 400);
+    deliveryAt = new Date(String(payload.delivery_at)).toISOString();
+  } else if (!asapOpen()) {
+    return json({ error: "asap_closed" }, 400);
   }
 
   const payMode = payload.pay_mode === "qr_bank" ? "qr_bank" : "cash_courier";
@@ -162,42 +219,15 @@ Deno.serve(async (req: Request) => {
   const lat = payload.lat !== null && payload.lat !== undefined && payload.lat !== "" ? Number(payload.lat) : null;
   const lng = payload.lng !== null && payload.lng !== undefined && payload.lng !== "" ? Number(payload.lng) : null;
 
+  let changeFrom: number | null = null;
+  if (payMode === "cash_courier") {
+    const rawChange = payload.change_from_vnd;
+    const ch = rawChange === null || rawChange === undefined || rawChange === "" ? 0 : Math.floor(Number(rawChange));
+    if (!Number.isFinite(ch) || ch < 0) return json({ error: "bad_change" }, 400);
+    changeFrom = ch;
+  }
+
   try {
-    const ids = cleanItems.map((i) => i.id).join(",");
-    const products = await sb(
-      `products?select=id,name_ru,name_en,name_vi,price_vnd,portion,stock,is_available,active&id=in.(${ids})`,
-    ) as Array<Record<string, unknown>>;
-
-    const byId = new Map(products.map((p) => [String(p.id), p]));
-    let subtotal = 0;
-    const orderItems: Array<Record<string, unknown>> = [];
-    for (const it of cleanItems) {
-      const p = byId.get(it.id);
-      if (!p || p.active !== true || p.is_available !== true) return json({ error: "item_unavailable", id: it.id }, 400);
-      if (typeof p.stock === "number" && it.qty > (p.stock as number)) return json({ error: "item_out_of_stock", id: it.id }, 400);
-      const price = Number(p.price_vnd);
-      subtotal += price * it.qty;
-      orderItems.push({
-        product_id: it.id,
-        name_snapshot: { ru: p.name_ru, en: p.name_en, vi: p.name_vi },
-        price_vnd: price,
-        qty: it.qty,
-        portion: String(p.portion || ""),
-      });
-    }
-
-    if (subtotal < MIN_ORDER) return json({ error: "below_minimum", subtotal }, 400);
-    const delivery = subtotal >= FREE_FROM ? 0 : DELIVERY_FEE;
-    const total = subtotal + delivery;
-
-    let changeFrom: number | null = null;
-    if (payMode === "cash_courier") {
-      const rawChange = payload.change_from_vnd;
-      const ch = rawChange === null || rawChange === undefined || rawChange === "" ? 0 : Math.floor(Number(rawChange));
-      if (Number.isNaN(ch) || (ch !== 0 && ch < total)) return json({ error: "bad_change" }, 400);
-      changeFrom = ch;
-    }
-
     const users = await sb("users?on_conflict=telegram_id", {
       method: "POST",
       prefer: "resolution=merge-duplicates,return=representation",
@@ -205,41 +235,53 @@ Deno.serve(async (req: Request) => {
     }) as Array<Record<string, unknown>>;
     const userId = users && users[0] ? String(users[0].id) : null;
 
-    const orders = await sb("orders", {
+    // Вся проверка цен/остатков и запись заказа — одной транзакцией в Postgres.
+    // Это исключает оверселл: параллельный заказ ждёт FOR UPDATE и видит новый stock.
+    const rpc = await sb("rpc/create_order", {
       method: "POST",
-      prefer: "return=representation",
       body: {
-        user_id: userId,
-        telegram_id: telegramId,
-        customer_name: customerName,
-        phone,
-        address,
-        lat: lat !== null && Number.isFinite(lat) ? lat : null,
-        lng: lng !== null && Number.isFinite(lng) ? lng : null,
-        courier_note: courierNote,
-        time_mode: timeMode,
-        delivery_at: deliveryAt,
-        subtotal_vnd: subtotal,
-        delivery_vnd: delivery,
-        total_vnd: total,
-        pay_mode: payMode,
-        change_from_vnd: changeFrom,
-        lang,
-        status: "new",
-        payment_status: "pending",
+        p: {
+          user_id: userId,
+          telegram_id: telegramId,
+          customer_name: customerName,
+          phone,
+          address,
+          lat: lat !== null && Number.isFinite(lat) ? lat : null,
+          lng: lng !== null && Number.isFinite(lng) ? lng : null,
+          courier_note: courierNote,
+          time_mode: timeMode,
+          delivery_at: deliveryAt,
+          pay_mode: payMode,
+          change_from_vnd: changeFrom,
+          lang,
+          items: cleanItems,
+        },
       },
-    }) as Array<Record<string, unknown>>;
-    const order = orders[0];
-    if (!order) return json({ error: "order_insert_failed" }, 500);
+    }) as Record<string, unknown>;
 
-    await sb("order_items", {
-      method: "POST",
-      prefer: "return=minimal",
-      body: orderItems.map((i) => ({ ...i, order_id: order.id })),
-    });
+    if (!rpc || rpc.ok !== true) {
+      const code = String(rpc?.error || "internal_error");
+      const clientErrors = [
+        "empty_items", "bad_item", "item_unavailable", "item_out_of_stock",
+        "below_minimum", "bad_change",
+      ];
+      return json({
+        error: code,
+        id: rpc?.id,
+        subtotal: rpc?.subtotal,
+        available: rpc?.available,
+      }, clientErrors.includes(code) ? 400 : 500);
+    }
+
+    const order = rpc.order as Record<string, unknown>;
+    const orderItems = (rpc.items || []) as Array<Record<string, unknown>>;
+    const subtotal = Number(order.subtotal_vnd);
+    const delivery = Number(order.delivery_vnd);
+    const total = Number(order.total_vnd);
+    const orderNo = String(order.order_no);
 
     const lines = orderItems.map((i) => {
-      const nm = i.name_snapshot as Record<string, string>;
+      const nm = (i.name_snapshot || {}) as Record<string, string>;
       return `• ${nm[lang] || nm.ru || i.product_id} ×${i.qty} — ${fmtK(Number(i.price_vnd) * Number(i.qty))}`;
     });
     const mapsLink = lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)
@@ -248,12 +290,12 @@ Deno.serve(async (req: Request) => {
     const when = timeMode === "slot" && deliveryAt
       ? `Ко времени: ${deliveryAt}`
       : "Как можно скорее (до 1 часа)";
-    const paymentRef = `SKATERT-${order.order_no}`;
+    const paymentRef = `SKATERT-${orderNo}`;
     const payText = payMode === "qr_bank"
       ? `Оплата: QR-код (банк), ожидает подтверждения · сумма ${fmtK(total)} · назначение ${paymentRef}`
       : `Оплата: наличные курьеру${changeFrom ? `, сдача с ${fmtK(changeFrom)}` : ", сдача не нужна"}`;
     const orderText =
-      `🛎 Новый заказ №${order.order_no} — «Скатерть»\n` +
+      `🛎 Новый заказ №${orderNo} — «Скатерть»\n` +
       `${lines.join("\n")}\n` +
       `Товары: ${fmtK(subtotal)} · Доставка: ${delivery === 0 ? "бесплатно" : fmtK(delivery)} · Итого: ${fmtK(total)}\n` +
       `📍 ${address}${mapsLink}\n` +
@@ -264,11 +306,11 @@ Deno.serve(async (req: Request) => {
     if (OPERATOR_CHAT_ID) await sendTelegram(OPERATOR_CHAT_ID, orderText);
     const clientText = payMode === "qr_bank"
       ? {
-          ru: `✅ Заказ №${order.order_no} на ${fmtK(total)} принят и ожидает оплаты по QR. Назначение платежа: ${paymentRef}. Оплатите точную сумму на экране заказа; оператор подтвердит оплату вручную.`,
-          en: `✅ Order #${order.order_no} for ${fmtK(total)} was accepted and is awaiting QR payment. Payment reference: ${paymentRef}. Pay the exact amount on the order screen; the operator will confirm manually.`,
-          vi: `✅ Đơn #${order.order_no} trị giá ${fmtK(total)} đã tiếp nhận và đang chờ thanh toán QR. Nội dung thanh toán: ${paymentRef}. Vui lòng trả đúng số tiền trên màn hình đơn; nhân viên sẽ xác nhận thủ công.`,
+          ru: `✅ Заказ №${orderNo} на ${fmtK(total)} принят и ожидает оплаты по QR. Назначение платежа: ${paymentRef}. Оплатите точную сумму на экране заказа; оператор подтвердит оплату вручную.`,
+          en: `✅ Order #${orderNo} for ${fmtK(total)} was accepted and is awaiting QR payment. Payment reference: ${paymentRef}. Pay the exact amount on the order screen; the operator will confirm manually.`,
+          vi: `✅ Đơn #${orderNo} trị giá ${fmtK(total)} đã tiếp nhận và đang chờ thanh toán QR. Nội dung thanh toán: ${paymentRef}. Vui lòng trả đúng số tiền trên màn hình đơn; nhân viên sẽ xác nhận thủ công.`,
         }[lang]
-      : `✅ Заказ №${order.order_no} на ${fmtK(total)} принят! Мы свяжемся для подтверждения.`;
+      : `✅ Заказ №${orderNo} на ${fmtK(total)} принят! Мы свяжемся для подтверждения.`;
     await sendTelegram(telegramId, clientText);
 
     return json({
