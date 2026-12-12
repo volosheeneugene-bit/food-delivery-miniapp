@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Скатерть — админка</title>
-<link rel="stylesheet" href="css/admin.css?v=3">
+<link rel="stylesheet" href="css/admin.css?v=4">
 </head>
 <body>
 <div class="wrap">
@@ -28,6 +28,31 @@
   <main class="hidden" id="adminMain">
     <section class="card">
       <div class="card-head"><h2>Заказы</h2><button class="btn small" id="refreshOrders" type="button">Обновить</button></div>
+      <div class="stats" id="ordersStats"></div>
+      <div class="order-tools">
+        <input class="field" id="orderSearch" type="search" placeholder="Поиск: №, имя, телефон, адрес" aria-label="Поиск заказов">
+        <select class="field" id="orderStatusFilter" aria-label="Фильтр по статусу">
+          <option value="all">Все статусы</option>
+          <option value="new">Новые</option>
+          <option value="confirmed">Подтверждённые</option>
+          <option value="delivering">В доставке</option>
+          <option value="delivered">Доставленные</option>
+          <option value="cancelled">Отменённые</option>
+        </select>
+        <select class="field" id="orderPayFilter" aria-label="Фильтр по оплате">
+          <option value="all">Все оплаты</option>
+          <option value="qr_pending">QR ждёт оплаты</option>
+          <option value="pending">Ожидает оплаты</option>
+          <option value="paid">Оплаченные</option>
+          <option value="cash">Наличные курьеру</option>
+        </select>
+        <select class="field" id="orderPeriodFilter" aria-label="Период">
+          <option value="today">Сегодня</option>
+          <option value="week">7 дней</option>
+          <option value="all">Всё время</option>
+        </select>
+      </div>
+      <label class="auto-refresh"><input type="checkbox" id="orderAutoRefresh"> Автообновление каждые 30 секунд</label>
       <p class="muted" id="ordersEmpty">Заказов пока нет.</p>
       <div class="orders" id="ordersList"></div>
       <div class="detail hidden" id="orderDetail"></div>
@@ -111,6 +136,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/config.js?v=2"></script>
 <script src="js/supabase-client.js?v=1"></script>
-<script src="js/admin.js?v=4"></script>
+<script src="js/admin.js?v=5"></script>
 </body>
 </html>

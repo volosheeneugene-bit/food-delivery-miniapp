@@ -53,25 +53,110 @@
     sb.auth.signOut().then(function () { renderSession(null); });
   });
 
+  function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
+
   function statusLabel(s) {
     return { new: "Новый", confirmed: "Подтверждён", delivering: "Курьер везёт", delivered: "Доставлен", cancelled: "Отменён" }[s] || s;
   }
 
-  function loadOrders() {
-    sb.from("orders").select("*, order_items(*)").order("created_at", { ascending: false }).limit(100)
+  var orderFilters = { q: "", status: "all", pay: "all", period: "today" };
+  var detailDirty = false;
+  var autoRefreshTimer = null;
+
+  function startOfToday() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+
+  function periodStart() {
+    if (orderFilters.period === "all") return null;
+    if (orderFilters.period === "week") {
+      var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 6);
+      return d.getTime();
+    }
+    return startOfToday();
+  }
+
+  function inPeriod(o) {
+    var from = periodStart();
+    if (from == null) return true;
+    var t = new Date(o.created_at).getTime();
+    return isFinite(t) && t >= from;
+  }
+
+  function matchesFilters(o) {
+    if (!inPeriod(o)) return false;
+    if (orderFilters.status !== "all" && o.status !== orderFilters.status) return false;
+    if (orderFilters.pay !== "all") {
+      if (orderFilters.pay === "cash" && o.pay_mode !== "cash_courier") return false;
+      if (orderFilters.pay === "qr_pending" && !(o.pay_mode === "qr_bank" && o.payment_status === "pending" && o.status !== "cancelled")) return false;
+      if (orderFilters.pay === "pending" && o.payment_status !== "pending") return false;
+      if (orderFilters.pay === "paid" && o.payment_status !== "paid") return false;
+    }
+    if (orderFilters.q) {
+      var hay = [o.order_no, o.customer_name, o.phone, o.address, o.courier_note].join(" ").toLowerCase();
+      if (hay.indexOf(orderFilters.q) === -1) return false;
+    }
+    return true;
+  }
+
+  function paymentBadge(o) {
+    if (o.pay_mode === "cash_courier") return '<span class="badge cash">наличные</span>';
+    if (o.payment_status === "paid") return '<span class="badge pay">QR оплачен</span>';
+    if (o.payment_status === "cancelled") return '<span class="badge gray">QR отменён</span>';
+    if (o.status === "cancelled") return '<span class="badge gray">QR</span>';
+    return '<span class="badge qr">QR ждёт</span>';
+  }
+
+  function renderStats() {
+    var periodOrders = currentOrders.filter(inPeriod);
+    var active = periodOrders.filter(function (o) { return o.status === "new" || o.status === "confirmed" || o.status === "delivering"; }).length;
+    var qrPending = periodOrders.filter(function (o) { return o.pay_mode === "qr_bank" && o.payment_status === "pending" && o.status !== "cancelled"; }).length;
+    var sum = periodOrders.reduce(function (acc, o) { return o.status === "cancelled" ? acc : acc + (Number(o.total_vnd) || 0); }, 0);
+    var cards = [
+      ["Заказы", String(periodOrders.length)],
+      ["Сумма", fmt(sum)],
+      ["В работе", String(active)],
+      ["Ждут QR", String(qrPending)]
+    ];
+    $("#ordersStats").innerHTML = cards.map(function (c) {
+      return '<div class="stat"><span>' + esc(c[0]) + "</span><b>" + esc(c[1]) + "</b></div>";
+    }).join("");
+  }
+
+  function orderRowHtml(o) {
+    var d = new Date(o.created_at);
+    var when = d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+    return '<button type="button" class="order-row' + (o.id === selectedOrderId ? " sel" : "") + '" data-order="' + o.id + '">' +
+      "<span><b>№" + esc(o.order_no) + "</b> · " + esc(when) +
+      "<br><span class=\"muted\">" + esc(o.customer_name || "—") + " · " + esc(o.phone) + "</span></span>" +
+      '<span class="row-right"><b>' + esc(fmt(o.total_vnd)) + "</b><br><span class=\"status\">" + esc(statusLabel(o.status)) + "</span> " + paymentBadge(o) + "</span></button>";
+  }
+
+  function renderOrders(silent) {
+    renderStats();
+    var list = currentOrders.filter(matchesFilters);
+    var empty = $("#ordersEmpty");
+    var filtered = !!(orderFilters.q || orderFilters.status !== "all" || orderFilters.pay !== "all" || orderFilters.period !== "all");
+    if (!list.length) {
+      empty.textContent = filtered ? "По выбранным фильтрам заказов нет." : "Заказов пока нет.";
+      empty.classList.remove("hidden");
+    } else {
+      empty.classList.add("hidden");
+    }
+    $("#ordersList").innerHTML = list.map(orderRowHtml).join("");
+    var selected = currentOrders.filter(function (x) { return x.id === selectedOrderId; })[0];
+    if (!selected) {
+      $("#orderDetail").classList.add("hidden");
+      selectedOrderId = null;
+      return;
+    }
+    if (!silent || !detailDirty) renderDetail();
+  }
+
+  function loadOrders(silent) {
+    sb.from("orders").select("*, order_items(*)").order("created_at", { ascending: false }).limit(200)
       .then(function (res) {
         if (res.error) { console.error(res.error); return; }
         currentOrders = res.data || [];
-        $("#ordersEmpty").classList.toggle("hidden", currentOrders.length > 0);
-        $("#ordersList").innerHTML = currentOrders.map(function (o) {
-          return '<button type="button" class="order-row" data-order="' + o.id + '">' +
-            "<span><b>№" + esc(o.order_no) + "</b> · " + esc(new Date(o.created_at).toLocaleString("ru-RU")) +
-            "<br><span class=\"muted\">" + esc(o.customer_name || "") + " · " + esc(o.phone) + "</span></span>" +
-            "<span><b>" + esc(fmt(o.total_vnd)) + "</b><br><span class=\"status\">" + esc(statusLabel(o.status)) + "</span>" +
-            (o.pay_mode === "qr_bank" && o.payment_status === "pending" && o.status !== "cancelled" ? '<br><span class="muted">QR · ожидает оплаты</span>' : "") +
-            "</span></button>";
-        }).join("");
-        if (selectedOrderId) renderDetail();
+        renderOrders(!!silent);
       });
   }
 
@@ -79,7 +164,30 @@
     var btn = e.target.closest("[data-order]");
     if (!btn) return;
     selectedOrderId = btn.getAttribute("data-order");
+    detailDirty = false;
+    $$("[data-order]").forEach(function (b) { b.classList.toggle("sel", b.getAttribute("data-order") === selectedOrderId); });
     renderDetail();
+  });
+
+  $("#orderSearch").addEventListener("input", function () {
+    orderFilters.q = this.value.trim().toLowerCase();
+    renderOrders();
+  });
+  $("#orderStatusFilter").addEventListener("change", function () {
+    orderFilters.status = this.value;
+    renderOrders();
+  });
+  $("#orderPayFilter").addEventListener("change", function () {
+    orderFilters.pay = this.value;
+    renderOrders();
+  });
+  $("#orderPeriodFilter").addEventListener("change", function () {
+    orderFilters.period = this.value;
+    renderOrders();
+  });
+  $("#orderAutoRefresh").addEventListener("change", function () {
+    if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }
+    if (this.checked) autoRefreshTimer = setInterval(function () { loadOrders(true); }, 30000);
   });
 
   function notifyClient(o, prevStatus, newStatus, prevPay, newPay) {
@@ -101,6 +209,33 @@
     }).catch(function (e) { console.error("notify-status failed", e); });
   }
 
+  function detailError(text) {
+    var el = $("#ordError");
+    el.textContent = text || "";
+    el.classList.toggle("hidden", !text);
+  }
+
+  function saveOrder(o, patch, btn) {
+    var prevStatus = o.status, prevPay = o.payment_status;
+    var newStatus = patch.status || prevStatus;
+    var newPay = patch.payment_status || prevPay;
+    detailError("");
+    if (btn) btn.disabled = true;
+    sb.from("orders").update(patch).eq("id", o.id).then(function (res) {
+      if (res.error) {
+        if (btn) btn.disabled = false;
+        detailError("Ошибка: " + res.error.message);
+        return;
+      }
+      detailDirty = false;
+      loadOrders();
+      notifyClient(o, prevStatus, newStatus, prevPay, newPay);
+    }, function (err) {
+      if (btn) btn.disabled = false;
+      detailError("Ошибка: " + (err.message || err));
+    });
+  }
+
   function renderDetail() {
     var o = currentOrders.filter(function (x) { return x.id === selectedOrderId; })[0];
     var box = $("#orderDetail");
@@ -120,6 +255,15 @@
       : qrCancelledPaid
         ? '<div class="row"><span>QR отменён</span><b>если уже оплачен — вернуть вручную вне приложения</b></div>'
         : "";
+    var payState = o.payment_status === "paid" ? "оплачен" : o.payment_status === "cancelled" ? "отменён" : "ожидает";
+    var quick = [];
+    if (o.status === "new") quick.push(["confirmed", "Подтвердить заказ", "ok"]);
+    if (o.status === "confirmed") quick.push(["delivering", "Передать курьеру", "ok"]);
+    if (o.status === "delivering") quick.push(["delivered", "Доставлен", "ok"]);
+    if (o.status !== "cancelled" && o.status !== "delivered") quick.push(["cancelled", "Отменить", "danger"]);
+    var quickHtml = quick.length ? '<div class="quick-actions">' + quick.map(function (q) {
+      return '<button class="btn quick-btn ' + q[2] + '" type="button" data-quick-status="' + q[0] + '">' + esc(q[1]) + "</button>";
+    }).join("") + "</div>" : "";
     box.innerHTML =
       "<h2>Заказ №" + esc(o.order_no) + "</h2>" + items +
       '<div class="row"><span>Товары / доставка / итого</span><b>' + esc(fmt(o.subtotal_vnd)) + " + " + esc(fmt(o.delivery_vnd)) + " = " + esc(fmt(o.total_vnd)) + "</b></div>" +
@@ -127,8 +271,9 @@
       '<div class="row"><span>Телефон</span><a href="tel:' + esc(o.phone) + '">' + esc(o.phone) + "</a></div>" +
       '<div class="row"><span>Имя</span><b>' + esc(o.customer_name || "—") + "</b></div>" +
       '<div class="row"><span>Время</span><b>' + (o.time_mode === "slot" ? "ко времени: " + esc(o.delivery_at || "") : "как можно скорее") + "</b></div>" +
-      '<div class="row"><span>Оплата</span><b>' + (o.pay_mode === "qr_bank" ? "QR-код (банк)" : "наличные курьеру") + "</b></div>" + change + paymentNote +
+      '<div class="row"><span>Оплата</span><b>' + (o.pay_mode === "qr_bank" ? "QR-код (банк)" : "наличные курьеру") + " · " + esc(payState) + "</b></div>" + change + paymentNote +
       (o.courier_note ? '<div class="row"><span>Комментарий</span><b>' + esc(o.courier_note) + "</b></div>" : "") +
+      quickHtml +
       (qrPending ? '<button class="btn qr-confirm" id="confirmQrBtn" type="button">Подтвердить оплату по QR</button>' : "") +
       '<label>Статус<select id="ordStatus">' +
       ["new", "confirmed", "delivering", "delivered", "cancelled"].map(function (s) {
@@ -141,43 +286,30 @@
       '<button class="btn primary" id="ordSave" type="button">Сохранить статус</button>' +
       '<p class="err hidden" id="ordError"></p>';
     box.classList.remove("hidden");
+    $("#ordStatus").addEventListener("change", function () { detailDirty = true; });
+    $("#ordPayStatus").addEventListener("change", function () { detailDirty = true; });
+    $$("[data-quick-status]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var next = b.getAttribute("data-quick-status");
+        if (next === "cancelled" && !window.confirm("Отменить заказ №" + o.order_no + "?\n\nКлиент получит уведомление в Telegram.")) return;
+        saveOrder(o, { status: next }, b);
+      });
+    });
     var confirmQrBtn = $("#confirmQrBtn");
     if (confirmQrBtn) {
       confirmQrBtn.addEventListener("click", function () {
-        confirmQrBtn.disabled = true;
-        sb.from("orders").update({ payment_status: "paid" }).eq("id", o.id).then(function (res) {
-          if (res.error) {
-            var el = $("#ordError");
-            el.textContent = "Ошибка подтверждения оплаты: " + res.error.message;
-            el.classList.remove("hidden");
-            confirmQrBtn.disabled = false;
-            return;
-          }
-          loadOrders();
-          notifyClient(o, o.status, o.status, o.payment_status, "paid");
-        });
+        if (!window.confirm("Подтвердить получение оплаты по QR для заказа №" + o.order_no + "?\n\nСначала проверьте поступление в банке на " + fmt(o.total_vnd) + " с назначением SKATERT-" + o.order_no + ".")) {
+          return;
+        }
+        saveOrder(o, { payment_status: "paid" }, confirmQrBtn);
       });
     }
     $("#ordSave").addEventListener("click", function () {
-      var newStatus = $("#ordStatus").value;
-      var newPay = $("#ordPayStatus").value;
-      var prevStatus = o.status;
-      var prevPay = o.payment_status;
-      sb.from("orders").update({ status: newStatus, payment_status: newPay })
-        .eq("id", o.id).then(function (res) {
-          if (res.error) {
-            var el = $("#ordError");
-            el.textContent = "Ошибка: " + res.error.message;
-            el.classList.remove("hidden");
-            return;
-          }
-          loadOrders();
-          notifyClient(o, prevStatus, newStatus, prevPay, newPay);
-        });
+      saveOrder(o, { status: $("#ordStatus").value, payment_status: $("#ordPayStatus").value }, this);
     });
   }
 
-  $("#refreshOrders").addEventListener("click", loadOrders);
+  $("#refreshOrders").addEventListener("click", function () { loadOrders(true); });
 
   var currentProducts = [];
   var currentCategories = [];
