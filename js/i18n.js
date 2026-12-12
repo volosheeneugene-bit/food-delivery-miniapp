@@ -16,7 +16,7 @@ free_hint:"До бесплатной доставки не хватает {x}. �
 empty_history:"У вас пока нет заказов.",nothing_found:"Ничего не нашлось.",status_new:"Новый",status_confirmed:"Подтверждён",status_delivering:"Курьер везёт",status_delivered:"Доставлен",status_cancelled:"Отменён",
 order_text:"Заказ №{n} на {total} принят. Мы свяжемся для подтверждения.",order_failed:"Не удалось отправить заказ. Проверьте связь и попробуйте ещё раз.",sending:"Отправляем…",today:"Сегодня",tomorrow:"Завтра",
 change_from:"Сдача с {x}",change_none_short:"Сдача не нужна",items_one:"{n} товар",items_few:"{n} товара",items_many:"{n} товаров",
-confirm_clear:"Очистить корзину?",geo_failed:"Не удалось определить место. Введите адрес вручную.",geo_ok:"Адрес: точка {lat}, {lng} — уточните в поле выше.",
+confirm_clear:"Очистить корзину?",geo_failed:"Не удалось определить место. Введите адрес вручную.",geo_ok:"Адрес: точка {lat}, {lng} — уточните в поле выше.",map_hint:"Нажмите на карту или потяните метку — адрес определится сам.",map_searching:"Ищем адрес…",map_coords_pending:"Определяем адрес по точке…",map_not_found:"Адрес не нашёлся. Нажмите на карту или уточните запрос.",
 slot_at:"К {x}",cash_short:"Наличные курьеру",qr_short:"QR-код (банк)"
 },
 en:{
@@ -36,7 +36,7 @@ free_hint:"{x} away from free delivery. Delivery is free on orders over 500k ₫
 empty_history:"You have no orders yet.",nothing_found:"Nothing found.",status_new:"New",status_confirmed:"Confirmed",status_delivering:"Courier is on the way",status_delivered:"Delivered",status_cancelled:"Cancelled",
 order_text:"Order #{n} for {total} accepted. We will contact you to confirm.",order_failed:"Could not send the order. Check your connection and try again.",sending:"Sending…",today:"Today",tomorrow:"Tomorrow",
 change_from:"Change from {x}",change_none_short:"No change needed",items_one:"{n} item",items_few:"{n} items",items_many:"{n} items",
-confirm_clear:"Clear the cart?",geo_failed:"Could not determine location. Enter the address manually.",geo_ok:"Point {lat}, {lng} — please specify it in the field above.",
+confirm_clear:"Clear the cart?",geo_failed:"Could not determine location. Enter the address manually.",geo_ok:"Point {lat}, {lng} — please specify it in the field above.",map_hint:"Tap the map or drag the pin — the address will be filled in automatically.",map_searching:"Searching for the address…",map_coords_pending:"Looking up the address for this point…",map_not_found:"Address not found. Tap the map or refine your search.",
 slot_at:"At {x}",cash_short:"Cash to courier",qr_short:"QR code (bank)"
 },
 vi:{
@@ -56,7 +56,7 @@ free_hint:"Còn {x} nữa được giao miễn phí. Đơn từ 500k ₫ đượ
 empty_history:"Bạn chưa có đơn hàng nào.",nothing_found:"Không tìm thấy gì.",status_new:"Mới",status_confirmed:"Đã xác nhận",status_delivering:"Đang giao",status_delivered:"Đã giao",status_cancelled:"Đã hủy",
 order_text:"Đơn #{n} trị giá {total} đã được tiếp nhận. Chúng tôi sẽ liên hệ để xác nhận.",order_failed:"Không gửi được đơn. Hãy kiểm tra kết nối và thử lại.",sending:"Đang gửi…",today:"Hôm nay",tomorrow:"Ngày mai",
 change_from:"Thối từ {x}",change_none_short:"Không cần tiền thừa",items_one:"{n} món",items_few:"{n} món",items_many:"{n} món",
-confirm_clear:"Xóa giỏ hàng?",geo_failed:"Không xác định được vị trí. Hãy nhập địa chỉ thủ công.",geo_ok:"Điểm {lat}, {lng} — hãy ghi rõ ở ô phía trên.",
+confirm_clear:"Xóa giỏ hàng?",geo_failed:"Không xác định được vị trí. Hãy nhập địa chỉ thủ công.",geo_ok:"Điểm {lat}, {lng} — hãy ghi rõ ở ô phía trên.",map_hint:"Chạm vào bản đồ hoặc kéo ghim — địa chỉ sẽ tự động được điền.",map_searching:"Đang tìm địa chỉ…",map_coords_pending:"Đang tra địa chỉ của điểm này…",map_not_found:"Không tìm thấy địa chỉ. Hãy chạm vào bản đồ hoặc nhập lại.",
 slot_at:"Lúc {x}",cash_short:"Tiền mặt cho shipper",qr_short:"Mã QR (ngân hàng)"
 }};
 window.I18N.vi.cart = "Giỏ hàng";

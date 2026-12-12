@@ -308,7 +308,7 @@ function validateCheckout(){
   if(payMode==='cash'){var ca=changeAmount(total);if(ca===null||ca>0&&ca<total)ok=false}
   $('#placeOrder').disabled=!ok;
 }
-$('#coAddress').addEventListener('input',function(e){addressText=e.target.value;localStorage.setItem('skatert_address',addressText);validateCheckout()});
+$('#coAddress').addEventListener('input',function(e){addressText=e.target.value;localStorage.setItem('skatert_address',addressText);if(mapCoords&&coordsAddressText&&addressText.trim()!==coordsAddressText)clearMapCoords();validateCheckout()});
 $('#coCourierNote').addEventListener('input',validateCheckout);
 $('#checkoutBack').addEventListener('click',function(){showView('cart')});
 $('#coMapBtn').addEventListener('click',function(){openMap('checkout')});
@@ -361,27 +361,143 @@ $('#placeOrder').addEventListener('click',function(){
 });
 $('#successToProfile').addEventListener('click',function(){showView('profile');switchProfileTab('history')});
 $('#successToMenu').addEventListener('click',function(){showHome();showView('menu')});
-/* карта */
-function openMap(from){returnTo=from||'checkout';$('#mapAddress').value=addressText||'';validateMap();showView('map')}
+/* карта: Leaflet + OpenStreetMap (без ключа), поиск/геокодинг — Nominatim.
+   Google Maps Places подключим позже, если владелец даст API-ключ с ограничениями по домену. */
+var DA_NANG={lat:16.0544,lng:108.2022};
+var leafletMap=null,leafletMarker=null,coordsAddressText='',reverseSeq=0;
+try{var sc=JSON.parse(localStorage.getItem('skatert_coords'));if(sc&&isFinite(sc.lat)&&isFinite(sc.lng))mapCoords={lat:+Number(sc.lat).toFixed(6),lng:+Number(sc.lng).toFixed(6)}}catch(e){}
+if(mapCoords)coordsAddressText=addressText||'';
+function saveMapCoords(){if(mapCoords)localStorage.setItem('skatert_coords',JSON.stringify(mapCoords));else localStorage.removeItem('skatert_coords')}
+function clearMapCoords(){mapCoords=null;coordsAddressText='';saveMapCoords()}
+function setMapPin(lat,lng,zoom){
+  mapCoords={lat:+Number(lat).toFixed(6),lng:+Number(lng).toFixed(6)};
+  saveMapCoords();
+  if(!leafletMap||!window.L)return;
+  lat=mapCoords.lat;lng=mapCoords.lng;
+  if(!leafletMarker){
+    leafletMarker=L.marker([lat,lng],{draggable:true}).addTo(leafletMap);
+    leafletMarker.on('dragend',function(){var ll=leafletMarker.getLatLng();onMapPinMoved(ll.lat,ll.lng)});
+  }else leafletMarker.setLatLng([lat,lng]);
+  leafletMap.setView([lat,lng],zoom||Math.max(leafletMap.getZoom()||13,15));
+}
+function applyResolvedAddress(text,lat,lng){
+  coordsAddressText=text;
+  $('#mapAddress').value=text;
+  validateMap();
+}
+function reverseGeocode(lat,lng){
+  var seq=++reverseSeq;
+  var url='https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language='+encodeURIComponent(curLang())+'&lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lng);
+  fetch(url).then(function(r){return r.json()}).then(function(d){
+    if(seq!==reverseSeq||!mapCoords)return;
+    var text=d&&d.display_name?d.display_name:t('geo_ok',{lat:mapCoords.lat,lng:mapCoords.lng});
+    applyResolvedAddress(text,mapCoords.lat,mapCoords.lng);
+  }).catch(function(){
+    if(seq!==reverseSeq||!mapCoords)return;
+    applyResolvedAddress(t('geo_ok',{lat:mapCoords.lat,lng:mapCoords.lng}),mapCoords.lat,mapCoords.lng);
+  });
+}
+function onMapPinMoved(lat,lng){
+  setMapPin(lat,lng);
+  toast(t('map_coords_pending'));
+  reverseGeocode(lat,lng);
+}
+function initLeafletMap(){
+  if(leafletMap||!window.L||!document.getElementById('leafletMap'))return;
+  leafletMap=L.map('leafletMap',{zoomControl:true}).setView([DA_NANG.lat,DA_NANG.lng],13);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(leafletMap);
+  leafletMap.on('click',function(e){onMapPinMoved(e.latlng.lat,e.latlng.lng)});
+  if(mapCoords)setMapPin(mapCoords.lat,mapCoords.lng,15);
+}
+function openMap(from){
+  returnTo=from||'checkout';
+  if(!mapCoords){try{var sc2=JSON.parse(localStorage.getItem('skatert_coords'));if(sc2&&isFinite(sc2.lat)&&isFinite(sc2.lng))mapCoords={lat:+Number(sc2.lat).toFixed(6),lng:+Number(sc2.lng).toFixed(6)}}catch(e){}}
+  $('#mapAddress').value=addressText||'';
+  coordsAddressText=mapCoords?$('#mapAddress').value:'';
+  validateMap();
+  showView('map');
+  initLeafletMap();
+  if(leafletMap){
+    if(mapCoords)setMapPin(mapCoords.lat,mapCoords.lng,15);
+    setTimeout(function(){leafletMap.invalidateSize();if(mapCoords)setMapPin(mapCoords.lat,mapCoords.lng)},60);
+  }
+}
 function validateMap(){$('#mapConfirm').disabled=!$('#mapAddress').value.trim()}
-$('#mapAddress').addEventListener('input',validateMap);
-$('#mapSearch').addEventListener('keydown',function(e){
-  if(e.key!=='Enter')return;var v=e.target.value.trim();if(!v)return;
-  $('#mapAddress').value=v;validateMap();
-  var m=v.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-  if(m){mapCoords={lat:parseFloat(m[1]),lng:parseFloat(m[2])};$('#mapFrame').src='https://www.openstreetmap.org/export/embed.html?bbox='+(mapCoords.lng-0.05)+'%2C'+(mapCoords.lat-0.03)+'%2C'+(mapCoords.lng+0.05)+'%2C'+(mapCoords.lat+0.03)+'&layer=mapnik&marker='+mapCoords.lat+'%2C'+mapCoords.lng}
+$('#mapAddress').addEventListener('input',function(){
+  if(mapCoords&&coordsAddressText&&$('#mapAddress').value.trim()!==coordsAddressText)clearMapCoords();
+  validateMap();
 });
-$('#myPlace').addEventListener('click',function(){
+function parseMapsCoords(v){
+  var m=v.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/)
+    ||v.match(/[?&](?:q|query|destination|daddr)=(-?\d{1,2}\.\d+)%2C(-?\d{1,3}\.\d+)/)
+    ||v.match(/[?&](?:q|query|destination|daddr)=(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/)
+    ||v.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/)
+    ||v.match(/\/search\/(-?\d{1,2}\.\d+)[,%](-?\d{1,3}\.\d+)/);
+  if(!m)return null;
+  var lat=parseFloat(m[1]),lng=parseFloat(m[2]);
+  return (isFinite(lat)&&isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180)?{lat:lat,lng:lng}:null;
+}
+function doMapSearch(){
+  var v=$('#mapSearch').value.trim();
+  if(!v)return;
+  var fromLink=parseMapsCoords(v);
+  if(fromLink){
+    setMapPin(fromLink.lat,fromLink.lng,16);
+    toast(t('map_coords_pending'));
+    reverseGeocode(fromLink.lat,fromLink.lng);
+    return;
+  }
+  if(/^https?:\/\//i.test(v)){
+    var qm=v.match(/[?&](?:q|query)=([^&]+)/);
+    if(qm){try{v=decodeURIComponent(qm[1].replace(/\+/g,' '))}catch(e){toast(t('map_not_found'));return}}
+    else{toast(t('map_not_found'));return}
+  }
+  var q=v;
+  if(!/da nang|đà nẵng|vietnam|việt nam/i.test(q))q=q+', Da Nang, Vietnam';
+  toast(t('map_searching'));
+  fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&accept-language='+encodeURIComponent(curLang())+'&q='+encodeURIComponent(q))
+    .then(function(r){return r.json()}).then(function(d){
+      if(!d||!d.length){toast(t('map_not_found'));return}
+      var hit=d[0],lat=parseFloat(hit.lat),lng=parseFloat(hit.lon);
+      if(!isFinite(lat)||!isFinite(lng)){toast(t('map_not_found'));return}
+      setMapPin(lat,lng,16);
+      applyResolvedAddress(hit.display_name||v,lat,lng);
+    }).catch(function(){toast(t('map_not_found'))});
+}
+$('#mapSearch').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();doMapSearch()}});
+function onGeoCoords(lat,lng){
+  lat=Number(lat);lng=Number(lng);
+  if(!isFinite(lat)||!isFinite(lng)){toast(t('geo_failed'));return}
+  setMapPin(lat,lng,16);
+  toast(t('map_coords_pending'));
+  reverseGeocode(lat,lng);
+}
+function browserGeolocation(){
   if(!navigator.geolocation){toast(t('geo_failed'));return}
   navigator.geolocation.getCurrentPosition(function(pos){
-    mapCoords={lat:+pos.coords.latitude.toFixed(6),lng:+pos.coords.longitude.toFixed(6)};
-    $('#mapAddress').value=t('geo_ok',{lat:mapCoords.lat,lng:mapCoords.lng});
-    $('#mapFrame').src='https://www.openstreetmap.org/export/embed.html?bbox='+(mapCoords.lng-0.02)+'%2C'+(mapCoords.lat-0.01)+'%2C'+(mapCoords.lng+0.02)+'%2C'+(mapCoords.lat+0.01)+'&layer=mapnik&marker='+mapCoords.lat+'%2C'+mapCoords.lng;
-    validateMap();
-  },function(){toast(t('geo_failed'))});
+    onGeoCoords(pos.coords.latitude,pos.coords.longitude);
+  },function(){toast(t('geo_failed'))},{enableHighAccuracy:true,timeout:10000,maximumAge:60000});
+}
+$('#myPlace').addEventListener('click',function(){
+  var wa=window.Telegram&&Telegram.WebApp;
+  var lm=wa&&wa.LocationManager;
+  if(lm&&lm.isAvailable){
+    try{
+      var run=function(){
+        lm.getLocation(function(loc){
+          if(loc&&isFinite(loc.latitude)&&isFinite(loc.longitude))onGeoCoords(loc.latitude,loc.longitude);
+          else browserGeolocation();
+        });
+      };
+      if(typeof lm.init==='function')lm.init(function(){run()});else run();
+      return;
+    }catch(e){browserGeolocation();return}
+  }
+  browserGeolocation();
 });
 $('#mapConfirm').addEventListener('click',function(){
   addressText=$('#mapAddress').value.trim();localStorage.setItem('skatert_address',addressText);
+  if(mapCoords&&coordsAddressText&&addressText!==coordsAddressText)clearMapCoords();else saveMapCoords();
   $('#coAddress').value=addressText;renderAddrBanner();
   if(returnTo==='menu'){showHome();showView('menu')}else showView('checkout');
 });
